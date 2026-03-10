@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.expressstation.mapper.WaybillMapper">
+
+    <resultMap id="BaseResultMap" type="com.expressstation.model.entity.Waybill">
+            <id property="id" column="id" />
+            <result property="trackingNo" column="trackingNo" />
+            <result property="senderId" column="senderId" />
+            <result property="senderName" column="senderName" />
+            <result property="senderPhone" column="senderPhone" />
+            <result property="senderAddress" column="senderAddress" />
+            <result property="receiverName" column="receiverName" />
+            <result property="receiverPhone" column="receiverPhone" />
+            <result property="receiverAddress" column="receiverAddress" />
+            <result property="weight" column="weight" />
+            <result property="freightFee" column="freightFee" />
+            <result property="status" column="status" />
+            <result property="createTime" column="createTime" />
+            <result property="updateTime" column="updateTime" />
+            <result property="isDelete" column="isDelete" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,trackingNo,senderId,senderName,senderPhone,senderAddress,
+        receiverName,receiverPhone,receiverAddress,weight,freightFee,
+        status,createTime,updateTime,isDelete
+    </sql>
+</mapper>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.expressstation.mapper.CustomerServiceMapper">
+
+    <resultMap id="BaseResultMap" type="com.expressstation.model.entity.CustomerService">
+            <id property="id" column="id" />
+            <result property="trackingNo" column="trackingNo" />
+            <result property="userId" column="userId" />
+            <result property="bizType" column="bizType" />
+            <result property="content" column="content" />
+            <result property="rating" column="rating" />
+            <result property="replyContent" column="replyContent" />
+            <result property="status" column="status" />
+            <result property="createTime" column="createTime" />
+            <result property="updateTime" column="updateTime" />
+            <result property="isDelete" column="isDelete" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,trackingNo,userId,bizType,content,rating,
+        replyContent,status,createTime,updateTime,isDelete
+    </sql>
+</mapper>

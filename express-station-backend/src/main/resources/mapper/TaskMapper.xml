@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.expressstation.mapper.TaskMapper">
+
+    <resultMap id="BaseResultMap" type="com.expressstation.model.entity.Task">
+            <id property="id" column="id" />
+            <result property="trackingNo" column="trackingNo" />
+            <result property="courierId" column="courierId" />
+            <result property="taskType" column="taskType" />
+            <result property="status" column="status" />
+            <result property="remark" column="remark" />
+            <result property="completeTime" column="completeTime" />
+            <result property="createTime" column="createTime" />
+            <result property="updateTime" column="updateTime" />
+            <result property="isDelete" column="isDelete" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,trackingNo,courierId,taskType,status,remark,
+        completeTime,createTime,updateTime,isDelete
+    </sql>
+</mapper>
