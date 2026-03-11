@@ -36,6 +36,7 @@ export default {
   getUserById: (id: number | string) => request.get("/user/get", { params: { id } }),
   listUserByPage: (data: any) => request.post("/user/list/page", data),
   listUserVOByPage: (data: any) => request.post("/user/list/page/vo", data),
+  listUserByPageAdmin: (data: any) => request.post("/user/list/page", data),
 
   // --- 运单管理模块 ---
   addWaybill: (data: any) => request.post("/waybill/add", data),

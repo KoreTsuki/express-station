@@ -49,7 +49,13 @@
               </a-tag>
             </template>
           </a-table-column>
-          <a-table-column title="下单时间" data-index="createTime" />
+
+          <a-table-column title="下单时间">
+            <template #cell="{ record }">
+              {{ formatDateTime(record.createTime) }}
+            </template>
+          </a-table-column>
+
           <a-table-column title="操作">
             <template #cell="{ record }">
               <a-space>
@@ -84,9 +90,9 @@
                 :title="getStatusText(item.nodeStatus)"
             >
               <template #title>
-          <span style="font-weight: bold; font-size: 14px">
-            {{ getStatusText(item.nodeStatus) }}
-          </span>
+                <span style="font-weight: bold; font-size: 14px">
+                  {{ getStatusText(item.nodeStatus) }}
+                </span>
               </template>
 
               <template #description>
@@ -94,7 +100,7 @@
                   <div class="logistics-content">{{ item.description }}</div>
                   <div class="logistics-time" style="font-size: 12px; margin-top: 4px; color: #86909C">
                     <icon-clock-circle style="margin-right: 4px" />
-                    {{ item.createTime }}
+                    {{ formatDateTime(item.createTime) }}
                   </div>
                 </div>
               </template>
@@ -103,6 +109,7 @@
         </div>
         <a-empty v-else description="暂无轨迹记录" />
       </a-modal>
+
       <a-modal v-model:visible="assignVisible" title="指派快递员" @ok="handleAssignSubmit">
         <a-form :model="assignForm">
           <a-form-item label="运单号">
@@ -135,6 +142,7 @@ import API from "@/api"; // 引用统一 API 接口
 import ACCESS_ENUM from "@/access/accessEnum"; // 引用权限枚举
 import checkAccess from "@/access/checkAccess"; // 引用权限检查逻辑
 import { Message } from "@arco-design/web-vue";
+import { IconClockCircle } from '@arco-design/web-vue/es/icon'; // 💡 补全图标引入
 
 const store = useStore();
 const loginUser = computed(() => store.state.user.loginUser); // 获取登录用户信息
@@ -158,6 +166,21 @@ const pagination = reactive({
   pageSize: 10,
   showTotal: true,
 });
+
+/**
+ * 💡 新增：格式化时间为 YYYY-MM-DD HH:mm:ss
+ */
+const formatDateTime = (dateStr: string) => {
+  if (!dateStr) return '--';
+  const date = new Date(dateStr);
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  const h = String(date.getHours()).padStart(2, '0');
+  const min = String(date.getMinutes()).padStart(2, '0');
+  const s = String(date.getSeconds()).padStart(2, '0');
+  return `${y}-${m}-${d} ${h}:${min}:${s}`;
+};
 
 /**
  * 加载运单列表数据

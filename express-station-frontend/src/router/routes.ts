@@ -79,10 +79,18 @@ export const routes: Array<RouteRecordRaw> = [
         component: UserRegister,
       },
       {
-        path: "/user/profile",
+        path: "/profile/user",
         name: "个人信息",
         component: () => import("@/views/user/UserProfileView.vue"),
         meta: { access: ACCESS_ENUM.CUSTOMER }
+      },
+      {
+        path: "/sys/user",
+        name: "用户管理",
+        component: () => import("@/views/user/UserManageView.vue"),
+        meta: {
+          access: ACCESS_ENUM.ADMIN // 必须是管理员才能访问
+        }
       },
       {
         path: "/user/logout",
