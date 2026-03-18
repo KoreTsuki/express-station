@@ -15,5 +15,6 @@ public class UserQueryRequest extends PageRequest implements Serializable {
     private String phone;
     private Integer roleType;
     private String branchName;
+    private Long areaId;
     private Integer accountStatus;
 }

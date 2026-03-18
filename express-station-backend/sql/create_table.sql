@@ -11,6 +11,7 @@ create table if not exists user
     userAvatar         varchar(1024)                          null comment 'avatar',
     roleType           tinyint      default 0                 not null comment '0-customer 1-courier 2-admin',
     branchName         varchar(256)                           null comment 'branch name',
+    areaId             bigint                                 null comment 'dispatch area id',
     accountStatus      tinyint      default 0                 not null comment '0-active 1-locked 2-disabled',
     passwordErrorCount int          default 0                 not null comment 'password error count',
     lockTime           datetime                               null comment 'lock time',
@@ -21,7 +22,8 @@ create table if not exists user
     isDelete           tinyint      default 0                 not null comment 'is delete',
     index idx_userAccount (userAccount),
     index idx_phone (phone),
-    index idx_branchName (branchName)
+    index idx_branchName (branchName),
+    index idx_areaId (areaId)
 ) comment 'user info' collate = utf8mb4_unicode_ci;
 
 create table if not exists waybill
@@ -35,6 +37,8 @@ create table if not exists waybill
     receiverName       varchar(256)                           not null comment 'receiver name',
     receiverPhone      varchar(128)                           not null comment 'receiver phone',
     receiverAddress    varchar(512)                           not null comment 'receiver address',
+    receiverAreaId     bigint                                 null comment 'receiver area id',
+    receiverAreaName   varchar(256)                           null comment 'receiver area name',
     weight             decimal(10, 2) default 0.00           null comment 'weight',
     freightFee         decimal(10, 2) default 0.00           null comment 'freight fee',
     status             tinyint        default 0              not null comment '0-pending pickup 1-picked 2-transporting 3-arrived 4-dispatching 5-signed 6-abnormal',
@@ -49,7 +53,8 @@ create table if not exists waybill
     index idx_trackingNo (trackingNo),
     index idx_senderId (senderId),
     index idx_receiverPhone (receiverPhone),
-    index idx_assignedCourierId (assignedCourierId)
+    index idx_assignedCourierId (assignedCourierId),
+    index idx_receiverAreaId (receiverAreaId)
 ) comment 'waybill info' collate = utf8mb4_unicode_ci;
 
 create table if not exists task
@@ -149,12 +154,13 @@ create table if not exists sys_config
 create table if not exists dispatch_area
 (
     id          bigint auto_increment primary key comment 'id',
+    areaCode    varchar(64)                            not null comment 'area code',
     areaName    varchar(256)                           not null comment 'area name',
-    courierId   bigint                                 not null comment 'courier id',
     remark      varchar(512)                           null comment 'remark',
     createTime  datetime     default CURRENT_TIMESTAMP not null comment 'create time',
     updateTime  datetime     default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment 'update time',
-    isDelete    tinyint      default 0                 not null comment 'is delete'
+    isDelete    tinyint      default 0                 not null comment 'is delete',
+    unique key uk_areaCode (areaCode)
 ) comment 'dispatch area' collate = utf8mb4_unicode_ci;
 
 create table if not exists operation_log
@@ -195,9 +201,9 @@ create table if not exists data_backup
 ) comment 'data backup' collate = utf8mb4_unicode_ci;
 
 insert into sys_config (configKey, configValue, configName, remark)
-values ('BASE_FREIGHT_FEE', '10.00', 'Base Freight Fee', 'base fee for first kilogram'),
-       ('EXTRA_FREIGHT_FEE', '5.00', 'Extra Freight Fee', 'extra fee per kilogram'),
-       ('INVENTORY_OVERDUE_DAYS', '3', 'Inventory Overdue Days', 'days before inventory reminder'),
-       ('ACCOUNT_MAX_FAIL_COUNT', '5', 'Account Max Fail Count', 'lock account after too many failures'),
-       ('DISPATCH_TIMEOUT_HOURS', '4', 'Dispatch Timeout Hours', 'delivery task timeout threshold')
+values ('BASE_FREIGHT_FEE', '10.00', '首重运费', '首重（1公斤内）的基础运费'),
+       ('EXTRA_FREIGHT_FEE', '5.00', '续重运费', '每增加1公斤的续重运费'),
+       ('INVENTORY_OVERDUE_DAYS', '3', '滞留提醒天数', '快件入库后未取件触发滞留催办提醒的天数'),
+       ('ACCOUNT_MAX_FAIL_COUNT', '5', '最大密码错误次数', '密码连续错误达到该次数后自动锁定账号'),
+       ('DISPATCH_TIMEOUT_HOURS', '4', '派件任务超时时间', '派件任务时效超时的阈值（单位：小时）')
 on duplicate key update configValue = values(configValue), configName = values(configName), remark = values(remark);

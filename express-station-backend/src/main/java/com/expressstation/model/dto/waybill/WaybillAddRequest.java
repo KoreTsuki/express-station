@@ -13,6 +13,8 @@ public class WaybillAddRequest implements Serializable {
     private String receiverName;
     private String receiverPhone;
     private String receiverAddress;
+    private Long receiverAreaId;
+    private String receiverAreaName;
     private BigDecimal weight;
     private String pickupProofUrl;
 }

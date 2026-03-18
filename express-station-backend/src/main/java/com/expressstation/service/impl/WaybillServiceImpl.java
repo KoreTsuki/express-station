@@ -10,9 +10,11 @@ import com.expressstation.mapper.WaybillMapper;
 import com.expressstation.model.dto.waybill.WaybillAddRequest;
 import com.expressstation.model.dto.waybill.WaybillQueryRequest;
 import com.expressstation.model.dto.waybill.WaybillTransportRequest;
+import com.expressstation.model.entity.DispatchArea;
 import com.expressstation.model.entity.LogisticsRecord;
 import com.expressstation.model.entity.User;
 import com.expressstation.model.entity.Waybill;
+import com.expressstation.service.DispatchAreaService;
 import com.expressstation.service.LogisticsRecordService;
 import com.expressstation.service.SysConfigService;
 import com.expressstation.service.UserService;
@@ -39,16 +41,29 @@ public class WaybillServiceImpl extends ServiceImpl<WaybillMapper, Waybill> impl
     private SysConfigService sysConfigService;
     @Resource
     private LogisticsRecordService logisticsRecordService;
+    @Resource
+    private DispatchAreaService dispatchAreaService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public String addWaybill(WaybillAddRequest waybillAddRequest, HttpServletRequest request) {
         User loginUser = userService.getLoginUser(request);
         if (StringUtils.isAnyBlank(waybillAddRequest.getReceiverName(), waybillAddRequest.getReceiverPhone(), waybillAddRequest.getReceiverAddress())) {
-            throw new BusinessException(ErrorCode.PARAMS_ERROR, "receiver info incomplete");
+            // 汉化异常提示
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "收件人信息不完整，请补充姓名、电话或地址");
+        }
+        if (waybillAddRequest.getReceiverAreaId() == null) {
+            // 汉化异常提示
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "请选择派送区域");
+        }
+        DispatchArea dispatchArea = dispatchAreaService.getById(waybillAddRequest.getReceiverAreaId());
+        if (dispatchArea == null) {
+            // 汉化异常提示
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "选择的派送区域不存在");
         }
         Waybill waybill = new Waybill();
         BeanUtils.copyProperties(waybillAddRequest, waybill);
+        waybill.setReceiverAreaName(dispatchArea.getAreaName());
         waybill.setSenderId(loginUser.getId());
         if (StringUtils.isBlank(waybill.getSenderName())) {
             waybill.setSenderName(StringUtils.defaultIfBlank(loginUser.getRealName(), loginUser.getUserAccount()));
@@ -68,14 +83,17 @@ public class WaybillServiceImpl extends ServiceImpl<WaybillMapper, Waybill> impl
         waybill.setFreightFee(freightFee);
         waybill.setStatus(0);
         if (!this.save(waybill)) {
-            throw new BusinessException(ErrorCode.SYSTEM_ERROR, "save waybill failed");
+            // 汉化异常提示
+            throw new BusinessException(ErrorCode.SYSTEM_ERROR, "保存运单失败，请稍后重试");
         }
         LogisticsRecord record = new LogisticsRecord();
         record.setTrackingNo(trackingNo);
         record.setNodeStatus(0);
         record.setOperatorId(loginUser.getId());
-        record.setDescription("waybill created, waiting for courier pickup");
-        logisticsRecordService.saveWithPush(record, "new waybill node pushed");
+        // 汉化描述
+        record.setDescription("运单已创建，等待快递员取件");
+        // 汉化推送备注
+        logisticsRecordService.saveWithPush(record, "运单创建通知已推送");
         return trackingNo;
     }
 
@@ -103,21 +121,26 @@ public class WaybillServiceImpl extends ServiceImpl<WaybillMapper, Waybill> impl
     public boolean transportWaybill(WaybillTransportRequest request, HttpServletRequest httpServletRequest) {
         Waybill waybill = this.getOne(new LambdaQueryWrapper<Waybill>().eq(Waybill::getTrackingNo, request.getTrackingNo()));
         if (waybill == null) {
-            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "waybill not found");
+            // 汉化异常提示
+            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "未找到对应的运单信息");
         }
         if (waybill.getStatus() != 1) {
-            throw new BusinessException(ErrorCode.OPERATION_ERROR, "only picked waybill can transport");
+            // 汉化异常提示
+            throw new BusinessException(ErrorCode.OPERATION_ERROR, "仅已揽件的运单支持运输操作");
         }
         waybill.setStatus(2);
         if (!this.updateById(waybill)) {
-            throw new BusinessException(ErrorCode.SYSTEM_ERROR, "update waybill failed");
+            // 汉化异常提示
+            throw new BusinessException(ErrorCode.SYSTEM_ERROR, "更新运单状态失败");
         }
         User loginUser = userService.getLoginUser(httpServletRequest);
         LogisticsRecord record = new LogisticsRecord();
         record.setTrackingNo(request.getTrackingNo());
         record.setNodeStatus(2);
         record.setOperatorId(loginUser.getId());
-        record.setDescription(StringUtils.defaultIfBlank(request.getRemark(), "package is on the way to next station"));
-        return logisticsRecordService.saveWithPush(record, "transport node pushed");
+        // 汉化描述
+        record.setDescription(StringUtils.defaultIfBlank(request.getRemark(), "包裹正在发往下一站"));
+        // 汉化推送备注
+        return logisticsRecordService.saveWithPush(record, "运输节点已推送");
     }
 }

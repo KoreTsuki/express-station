@@ -14,6 +14,7 @@ public class UserVO implements Serializable {
     private String userAvatar;
     private Integer roleType;
     private String branchName;
+    private Long areaId;
     private Integer accountStatus;
     private Integer passwordErrorCount;
     private Date lockTime;

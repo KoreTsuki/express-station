@@ -46,13 +46,13 @@ public class InventoryServiceImpl extends ServiceImpl<InventoryMapper, Inventory
         User loginUser = userService.getLoginUser(request);
         Waybill waybill = waybillService.getOne(new QueryWrapper<Waybill>().eq("trackingNo", addRequest.getTrackingNo()));
         if (waybill == null) {
-            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "waybill not found");
+            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "未找到对应的运单信息");
         }
         if (waybill.getStatus() != 2) {
-            throw new BusinessException(ErrorCode.OPERATION_ERROR, "only transporting waybill can inbound");
+            throw new BusinessException(ErrorCode.OPERATION_ERROR, "仅运输中的快件支持入库操作");
         }
         if (this.count(new QueryWrapper<Inventory>().eq("trackingNo", addRequest.getTrackingNo()).eq("status", 1)) > 0) {
-            throw new BusinessException(ErrorCode.OPERATION_ERROR, "already in stock");
+            throw new BusinessException(ErrorCode.OPERATION_ERROR, "该快件已在库，请勿重复入库");
         }
         Inventory inventory = new Inventory();
         inventory.setTrackingNo(addRequest.getTrackingNo());
@@ -63,12 +63,16 @@ public class InventoryServiceImpl extends ServiceImpl<InventoryMapper, Inventory
         this.save(inventory);
         waybill.setStatus(3);
         waybillService.updateById(waybill);
+
         LogisticsRecord record = new LogisticsRecord();
         record.setTrackingNo(addRequest.getTrackingNo());
         record.setNodeStatus(3);
         record.setOperatorId(loginUser.getId());
-        record.setDescription("package arrived at branch and stored on shelf " + addRequest.getShelfCode());
-        logisticsRecordService.saveWithPush(record, "arrival node pushed");
+        // 汉化描述
+        record.setDescription("快件已到达网点并入库，货架编号：" + addRequest.getShelfCode());
+        // 汉化推送备注
+        logisticsRecordService.saveWithPush(record, "入库通知已推送");
+
         taskService.autoAssignDeliveryTask(waybill, loginUser.getId());
         return true;
     }
@@ -79,17 +83,20 @@ public class InventoryServiceImpl extends ServiceImpl<InventoryMapper, Inventory
         User loginUser = userService.getLoginUser(request);
         Inventory inventory = this.getOne(new QueryWrapper<Inventory>().eq("trackingNo", outRequest.getTrackingNo()).eq("status", 1));
         if (inventory == null) {
-            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "inventory not found");
+            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "未找到在库的快件信息，或已出库");
         }
         inventory.setStatus(2);
         inventory.setOutboundTime(new Date());
         this.updateById(inventory);
+
         LogisticsRecord record = new LogisticsRecord();
         record.setTrackingNo(outRequest.getTrackingNo());
         record.setNodeStatus(3);
         record.setOperatorId(loginUser.getId());
-        record.setDescription("package outbound from branch");
-        return logisticsRecordService.saveWithPush(record, "outbound node pushed");
+        // 汉化描述
+        record.setDescription("快件已出库");
+        // 汉化推送备注
+        return logisticsRecordService.saveWithPush(record, "出库通知已推送");
     }
 
     @Override
@@ -127,12 +134,15 @@ public class InventoryServiceImpl extends ServiceImpl<InventoryMapper, Inventory
                 inventory.setReminderStatus(1);
                 inventory.setReminderTime(new Date());
                 this.updateById(inventory);
+
                 LogisticsRecord record = new LogisticsRecord();
                 record.setTrackingNo(inventory.getTrackingNo());
                 record.setNodeStatus(3);
                 record.setOperatorId(loginUser.getId());
-                record.setDescription("overdue inventory reminder sent");
-                logisticsRecordService.saveWithPush(record, "overdue reminder pushed");
+                // 汉化描述
+                record.setDescription("已发送滞留件催办提醒");
+                // 汉化推送备注
+                logisticsRecordService.saveWithPush(record, "滞留提醒已推送");
                 count++;
             }
         }

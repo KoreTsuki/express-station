@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.*;
 
 import javax.annotation.Resource;
 import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.*;
@@ -51,13 +52,19 @@ public class StatisticController {
 
         LocalDateTime startOfDay = LocalDateTime.now().with(LocalTime.MIN);
         LocalDateTime endOfDay = LocalDateTime.now().with(LocalTime.MAX);
+        LocalDateTime startOfMonth = LocalDate.now().withDayOfMonth(1).atStartOfDay();
         Date startDate = Date.from(startOfDay.atZone(ZoneId.systemDefault()).toInstant());
         Date endDate = Date.from(endOfDay.atZone(ZoneId.systemDefault()).toInstant());
+        Date monthStartDate = Date.from(startOfMonth.atZone(ZoneId.systemDefault()).toInstant());
 
         // 1~4 核心指标 (同原来一样)
         QueryWrapper<Waybill> todayWaybillQw = new QueryWrapper<>();
         todayWaybillQw.between("createTime", startDate, endDate);
         dashboardVO.setTodayWaybills(waybillService.count(todayWaybillQw));
+
+        QueryWrapper<Waybill> monthReceivedQw = new QueryWrapper<>();
+        monthReceivedQw.between("createTime", monthStartDate, endDate);
+        dashboardVO.setMonthReceived(waybillService.count(monthReceivedQw));
 
         QueryWrapper<Inventory> inventoryQw = new QueryWrapper<>();
         inventoryQw.eq("status", 1);

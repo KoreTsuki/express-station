@@ -1,8 +1,30 @@
 <template>
   <div id="inventoryManageView">
     <a-row :gutter="20" style="margin-bottom: 20px">
-      <a-col :span="8"><a-card><a-statistic title="在库快件数" :value="inStockCount" /></a-card></a-col>
-      <a-col :span="8"><a-card><a-statistic title="滞留快件数" :value="overdueCount" /></a-card></a-col>
+      <a-col :span="8">
+        <a-card>
+          <a-statistic
+              title="在库快件数"
+              :value="Number(inStockCount) || 0"
+              :precision="0"
+              show-group-separator
+          >
+            <template #suffix>件</template>
+          </a-statistic>
+        </a-card>
+      </a-col>
+      <a-col :span="8">
+        <a-card>
+          <a-statistic
+              title="滞留快件数"
+              :value="Number(overdueCount) || 0"
+              :precision="0"
+              show-group-separator
+          >
+            <template #suffix>件</template>
+          </a-statistic>
+        </a-card>
+      </a-col>
       <a-col :span="8">
         <a-card>
           <a-space direction="vertical" fill>

@@ -18,6 +18,29 @@
           </a-table>
         </a-tab-pane>
 
+        <a-tab-pane key="area" title="派送区域管理">
+          <div style="margin-bottom: 16px; display: flex; justify-content: flex-end">
+            <a-button type="primary" @click="openAreaModal()">新增区域</a-button>
+          </div>
+          <a-table :data="areaList" :loading="loading" :pagination="false">
+            <template #columns>
+              <a-table-column title="区域编号" data-index="areaCode" />
+              <a-table-column title="区域名称" data-index="areaName" />
+              <a-table-column title="备注" data-index="remark" />
+              <a-table-column title="操作">
+                <template #cell="{ record }">
+                  <a-space>
+                    <a-button type="text" @click="openAreaModal(record)">编辑</a-button>
+                    <a-popconfirm content="确定要删除该派送区域吗？" @ok="handleDeleteArea(record)">
+                      <a-button type="text" status="danger">删除</a-button>
+                    </a-popconfirm>
+                  </a-space>
+                </template>
+              </a-table-column>
+            </template>
+          </a-table>
+        </a-tab-pane>
+
         <a-tab-pane key="log" title="操作日志">
           <a-table :data="logList" :loading="loading" :pagination="logPagination" @page-change="onLogPageChange">
             <template #columns>
@@ -67,6 +90,14 @@
         <a-form-item label="备注"><a-textarea v-model="editForm.remark" /></a-form-item>
       </a-form>
     </a-modal>
+
+    <a-modal v-model:visible="areaModalVisible" :title="areaForm.id ? '编辑区域' : '新增区域'" @ok="handleSaveArea">
+      <a-form :model="areaForm" layout="vertical">
+        <a-form-item label="区域编号" required><a-input v-model="areaForm.areaCode" :disabled="!!areaForm.id" placeholder="请输入区域编号" /></a-form-item>
+        <a-form-item label="区域名称" required><a-input v-model="areaForm.areaName" placeholder="请输入区域名称" /></a-form-item>
+        <a-form-item label="备注"><a-textarea v-model="areaForm.remark" placeholder="请输入备注信息" /></a-form-item>
+      </a-form>
+    </a-modal>
   </div>
 </template>
 
@@ -78,16 +109,28 @@ import API from "@/api";
 const loading = ref(false);
 const submitLoading = ref(false);
 const modalVisible = ref(false);
+const areaModalVisible = ref(false);
 const configList = ref<any[]>([]);
+const areaList = ref<any[]>([]);
 const logList = ref<any[]>([]);
 const backupList = ref<any[]>([]);
 const logPagination = reactive({ total: 0, current: 1, pageSize: 10, showTotal: true });
 const editForm = reactive<any>({ id: undefined, configName: "", configKey: "", configValue: "", remark: "" });
+const areaForm = reactive<any>({ id: undefined, areaCode: "", areaName: "", remark: "" });
 
 const loadConfigs = async () => {
   loading.value = true;
   try {
     configList.value = (await API.listConfigs()) || [];
+  } finally {
+    loading.value = false;
+  }
+};
+
+const loadAreas = async () => {
+  loading.value = true;
+  try {
+    areaList.value = (await API.listDispatchAreas()) || [];
   } finally {
     loading.value = false;
   }
@@ -115,6 +158,7 @@ const loadBackups = async () => {
 
 const handleTabChange = (key: string) => {
   if (key === "config") loadConfigs();
+  if (key === "area") loadAreas();
   if (key === "log") loadLogs();
   if (key === "backup") loadBackups();
 };
@@ -139,6 +183,33 @@ const handleUpdate = async () => {
   } finally {
     submitLoading.value = false;
   }
+};
+
+const openAreaModal = (record?: any) => {
+  Object.assign(areaForm, record || { id: undefined, areaCode: "", areaName: "", remark: "" });
+  areaModalVisible.value = true;
+};
+
+const handleSaveArea = async () => {
+  if (!areaForm.areaCode || !areaForm.areaName) {
+    Message.warning("区域编号和区域名称不能为空");
+    return;
+  }
+  if (areaForm.id) {
+    await API.updateDispatchArea(areaForm);
+    Message.success("修改成功");
+  } else {
+    await API.addDispatchArea(areaForm);
+    Message.success("添加成功");
+  }
+  areaModalVisible.value = false;
+  loadAreas();
+};
+
+const handleDeleteArea = async (record: any) => {
+  await API.deleteDispatchArea({ id: record.id });
+  Message.success("删除成功");
+  loadAreas();
 };
 
 const handleCreateBackup = async () => {

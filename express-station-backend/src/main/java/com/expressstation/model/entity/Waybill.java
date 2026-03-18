@@ -23,6 +23,8 @@ public class Waybill {
     private String receiverName;
     private String receiverPhone;
     private String receiverAddress;
+    private Long receiverAreaId;
+    private String receiverAreaName;
     private BigDecimal weight;
     private BigDecimal freightFee;
     private Integer status;

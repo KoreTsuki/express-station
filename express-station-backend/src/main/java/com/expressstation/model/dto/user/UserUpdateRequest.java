@@ -13,5 +13,6 @@ public class UserUpdateRequest implements Serializable {
     private String userAvatar;
     private Integer roleType;
     private String branchName;
+    private Long areaId;
     private Integer accountStatus;
 }

@@ -11,6 +11,11 @@
         <a-form-item field="branchName" label="所属网点">
           <a-input v-model="searchParams.branchName" allow-clear placeholder="请输入网点" />
         </a-form-item>
+        <a-form-item field="areaId" label="派送区域">
+          <a-select v-model="searchParams.areaId" allow-clear placeholder="请选择区域" style="width: 160px">
+            <a-option v-for="item in areaList" :key="item.id" :value="item.id">{{ item.areaName }}</a-option>
+          </a-select>
+        </a-form-item>
         <a-form-item field="roleType" label="角色">
           <a-select v-model="searchParams.roleType" allow-clear placeholder="请选择角色" style="width: 140px">
             <a-option :value="0">普通用户</a-option>
@@ -44,6 +49,9 @@
           <a-table-column title="手机号" data-index="phone" />
           <a-table-column title="所属网点" data-index="branchName">
             <template #cell="{ record }">{{ record.branchName || '--' }}</template>
+          </a-table-column>
+          <a-table-column title="负责区域">
+            <template #cell="{ record }">{{ areaNameMap[record.areaId] || '--' }}</template>
           </a-table-column>
           <a-table-column title="角色">
             <template #cell="{ record }">{{ roleMap[record.roleType] }}</template>
@@ -87,6 +95,11 @@
         <a-form-item field="branchName" label="所属网点">
           <a-input v-model="form.branchName" placeholder="请输入所属网点名称" />
         </a-form-item>
+        <a-form-item field="areaId" label="派送区域">
+          <a-select v-model="form.areaId" allow-clear placeholder="请选择负责的派送区域（快递员适用）">
+            <a-option v-for="item in areaList" :key="item.id" :value="item.id">{{ item.areaName }}</a-option>
+          </a-select>
+        </a-form-item>
         <a-form-item field="roleType" label="角色" required>
           <a-select v-model="form.roleType">
             <a-option :value="0">普通用户</a-option>
@@ -107,7 +120,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
 import { Message } from "@arco-design/web-vue";
 import API from "@/api";
 
@@ -116,6 +129,14 @@ const submitLoading = ref(false);
 const dataList = ref<any[]>([]);
 const modalVisible = ref(false);
 const modalTitle = ref("新增用户");
+const areaList = ref<any[]>([]);
+const areaNameMap = computed<Record<string, string>>(() => {
+  const result: Record<string, string> = {};
+  areaList.value.forEach((item) => {
+    result[item.id] = item.areaName;
+  });
+  return result;
+});
 
 const roleMap: Record<number, string> = { 0: "普通用户", 1: "快递员", 2: "管理员" };
 const statusMap: Record<number, string> = { 0: "正常", 1: "锁定", 2: "禁用" };
@@ -125,6 +146,7 @@ const searchParams = reactive({
   userAccount: "",
   realName: "",
   branchName: "",
+  areaId: undefined as number | undefined,
   roleType: undefined as number | undefined,
   accountStatus: undefined as number | undefined,
   current: 1,
@@ -139,9 +161,14 @@ const form = reactive<any>({
   realName: "",
   phone: "",
   branchName: "",
+  areaId: undefined,
   roleType: 0,
   accountStatus: 0,
 });
+
+const loadAreas = async () => {
+  areaList.value = await API.listDispatchAreas();
+};
 
 const loadData = async () => {
   loading.value = true;
@@ -158,6 +185,7 @@ const resetSearch = () => {
   searchParams.userAccount = "";
   searchParams.realName = "";
   searchParams.branchName = "";
+  searchParams.areaId = undefined;
   searchParams.roleType = undefined;
   searchParams.accountStatus = undefined;
   searchParams.current = 1;
@@ -177,6 +205,7 @@ const resetForm = () => {
   form.realName = "";
   form.phone = "";
   form.branchName = "";
+  form.areaId = undefined;
   form.roleType = 0;
   form.accountStatus = 0;
 };
@@ -226,7 +255,10 @@ const handleUnlock = async (record: any) => {
   loadData();
 };
 
-onMounted(loadData);
+onMounted(async () => {
+  await loadAreas();
+  await loadData();
+});
 </script>
 
 <style scoped>

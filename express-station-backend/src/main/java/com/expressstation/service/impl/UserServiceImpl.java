@@ -195,6 +195,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         }
         queryWrapper.eq(userQueryRequest.getId() != null, "id", userQueryRequest.getId());
         queryWrapper.eq(userQueryRequest.getRoleType() != null, "roleType", userQueryRequest.getRoleType());
+        queryWrapper.eq(userQueryRequest.getAreaId() != null, "areaId", userQueryRequest.getAreaId());
         queryWrapper.eq(userQueryRequest.getAccountStatus() != null, "accountStatus", userQueryRequest.getAccountStatus());
         queryWrapper.like(StringUtils.isNotBlank(userQueryRequest.getUserAccount()), "userAccount", userQueryRequest.getUserAccount());
         queryWrapper.like(StringUtils.isNotBlank(userQueryRequest.getRealName()), "realName", userQueryRequest.getRealName());

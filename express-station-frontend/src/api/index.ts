@@ -43,6 +43,10 @@ export default {
   listUserByPage: (data: any) => request.post("/user/list/page", data),
   listUserVOByPage: (data: any) => request.post("/user/list/page/vo", data),
   listUserByPageAdmin: (data: any) => request.post("/user/list/page", data),
+  listDispatchAreas: () => request.get("/dispatchArea/list"),
+  addDispatchArea: (data: any) => request.post("/dispatchArea/add", data),
+  updateDispatchArea: (data: any) => request.post("/dispatchArea/update", data),
+  deleteDispatchArea: (data: any) => request.post("/dispatchArea/delete", data),
 
   addWaybill: (data: any) => request.post("/waybill/add", data),
   listWaybillByPage: (data: any) => request.post("/waybill/list/page", data),
