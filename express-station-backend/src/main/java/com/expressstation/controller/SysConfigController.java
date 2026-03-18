@@ -1,68 +1,91 @@
 package com.expressstation.controller;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.expressstation.annotation.AuthCheck;
 import com.expressstation.common.BaseResponse;
+import com.expressstation.common.DeleteRequest;
 import com.expressstation.common.ErrorCode;
+import com.expressstation.common.PageRequest;
 import com.expressstation.common.ResultUtils;
 import com.expressstation.exception.BusinessException;
+import com.expressstation.model.entity.DataBackup;
+import com.expressstation.model.entity.OperationLog;
 import com.expressstation.model.entity.SysConfig;
+import com.expressstation.service.DataBackupService;
+import com.expressstation.service.OperationLogService;
 import com.expressstation.service.SysConfigService;
-import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.StringUtils;
-import org.springframework.web.bind.annotation.*;
-
-import javax.annotation.Resource;
 import java.util.List;
+import javax.annotation.Resource;
+import javax.servlet.http.HttpServletRequest;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.web.bind.annotation.CrossOrigin;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
-/**
- * 后台系统参数设置接口
- */
 @RestController
 @RequestMapping("/sysConfig")
-@Slf4j
 @CrossOrigin
 public class SysConfigController {
 
     @Resource
     private SysConfigService sysConfigService;
+    @Resource
+    private OperationLogService operationLogService;
+    @Resource
+    private DataBackupService dataBackupService;
 
-    /**
-     * 获取所有系统参数列表
-     */
     @GetMapping("/list")
     @AuthCheck(mustRole = "ADMIN")
     public BaseResponse<List<SysConfig>> listConfigs() {
-        List<SysConfig> list = sysConfigService.list();
-        return ResultUtils.success(list);
+        return ResultUtils.success(sysConfigService.list());
     }
 
-    /**
-     * 根据键名获取单个参数值 (供其他业务逻辑调用，如算运费时查一下 BASE_FREIGHT_FEE)
-     */
     @GetMapping("/get/value")
     public BaseResponse<String> getConfigValueByKey(@RequestParam String configKey) {
         if (StringUtils.isBlank(configKey)) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
-        QueryWrapper<SysConfig> queryWrapper = new QueryWrapper<>();
-        queryWrapper.eq("configKey", configKey);
-        SysConfig config = sysConfigService.getOne(queryWrapper);
-        
-        return ResultUtils.success(config != null ? config.getConfigValue() : null);
+        return ResultUtils.success(sysConfigService.getStringConfig(configKey, null));
     }
 
-    /**
-     * 管理员修改系统参数
-     */
     @PostMapping("/update")
     @AuthCheck(mustRole = "ADMIN")
     public BaseResponse<Boolean> updateConfig(@RequestBody SysConfig sysConfig) {
         if (sysConfig == null || sysConfig.getId() == null || StringUtils.isBlank(sysConfig.getConfigValue())) {
-            throw new BusinessException(ErrorCode.PARAMS_ERROR, "参数错误");
+            throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
-        
-        boolean result = sysConfigService.updateById(sysConfig);
-        return ResultUtils.success(result);
+        return ResultUtils.success(sysConfigService.updateById(sysConfig));
+    }
+
+    @PostMapping("/log/list/page")
+    @AuthCheck(mustRole = "ADMIN")
+    public BaseResponse<Page<OperationLog>> listLogs(@RequestBody PageRequest pageRequest) {
+        return ResultUtils.success(operationLogService.page(new Page<>(pageRequest.getCurrent(), pageRequest.getPageSize()), new QueryWrapper<OperationLog>().orderByDesc("createTime")));
+    }
+
+    @PostMapping("/backup/create")
+    @AuthCheck(mustRole = "ADMIN")
+    public BaseResponse<Long> createBackup(HttpServletRequest request) {
+        return ResultUtils.success(dataBackupService.createBackup(request));
+    }
+
+    @GetMapping("/backup/list")
+    @AuthCheck(mustRole = "ADMIN")
+    public BaseResponse<List<DataBackup>> listBackups() {
+        return ResultUtils.success(dataBackupService.list(new QueryWrapper<DataBackup>().orderByDesc("createTime")));
+    }
+
+    @PostMapping("/backup/restore")
+    @AuthCheck(mustRole = "ADMIN")
+    public BaseResponse<Boolean> restoreBackup(@RequestBody DeleteRequest deleteRequest, HttpServletRequest request) {
+        if (deleteRequest == null || deleteRequest.getId() == null) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR);
+        }
+        return ResultUtils.success(dataBackupService.restoreBackup(deleteRequest.getId(), request));
     }
 }

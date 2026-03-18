@@ -9,24 +9,24 @@ import com.expressstation.common.ResultUtils;
 import com.expressstation.exception.BusinessException;
 import com.expressstation.model.dto.task.TaskAddRequest;
 import com.expressstation.model.dto.task.TaskCompleteRequest;
+import com.expressstation.model.dto.task.TaskProblemHandleRequest;
 import com.expressstation.model.dto.task.TaskQueryRequest;
 import com.expressstation.model.entity.Task;
 import com.expressstation.model.entity.User;
 import com.expressstation.service.TaskService;
 import com.expressstation.service.UserService;
-import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.StringUtils;
-import org.springframework.web.bind.annotation.*;
-
+import java.util.Date;
 import javax.annotation.Resource;
 import javax.servlet.http.HttpServletRequest;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.web.bind.annotation.CrossOrigin;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
-/**
- * 收派件任务接口
- */
 @RestController
 @RequestMapping("/task")
-@Slf4j
 @CrossOrigin
 public class TaskController {
 
@@ -35,61 +35,60 @@ public class TaskController {
     @Resource
     private UserService userService;
 
-    /**
-     * 站长/管理员指派任务
-     */
     @PostMapping("/assign")
     @AuthCheck(mustRole = "ADMIN")
     public BaseResponse<Long> assignTask(@RequestBody TaskAddRequest taskAddRequest, HttpServletRequest request) {
         if (taskAddRequest == null || StringUtils.isBlank(taskAddRequest.getTrackingNo()) || taskAddRequest.getCourierId() == null) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
-        Long taskId = taskService.assignTask(taskAddRequest, request);
-        return ResultUtils.success(taskId);
+        return ResultUtils.success(taskService.assignTask(taskAddRequest, request));
     }
 
-    /**
-     * 快递员完成任务（标记揽收或签收）
-     */
     @PostMapping("/complete")
     @AuthCheck(mustRole = "COURIER")
     public BaseResponse<Boolean> completeTask(@RequestBody TaskCompleteRequest taskCompleteRequest, HttpServletRequest request) {
         if (taskCompleteRequest == null || taskCompleteRequest.getId() == null || taskCompleteRequest.getStatus() == null) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
-        boolean result = taskService.completeTask(taskCompleteRequest, request);
-        return ResultUtils.success(result);
+        return ResultUtils.success(taskService.completeTask(taskCompleteRequest, request));
     }
 
-    /**
-     * 分页查询任务列表
-     */
+    @PostMapping("/problem/handle")
+    @AuthCheck(mustRole = "ADMIN")
+    public BaseResponse<Boolean> handleProblem(@RequestBody TaskProblemHandleRequest handleRequest, HttpServletRequest request) {
+        if (handleRequest == null || handleRequest.getId() == null || handleRequest.getProblemStatus() == null) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR);
+        }
+        return ResultUtils.success(taskService.handleProblem(handleRequest, request));
+    }
+
     @PostMapping("/list/page")
-    @AuthCheck(mustRole = "COURIER") // 管理员和快递员均可查看
+    @AuthCheck(mustRole = "COURIER")
     public BaseResponse<Page<Task>> listTaskByPage(@RequestBody TaskQueryRequest queryRequest, HttpServletRequest request) {
         if (queryRequest == null) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
         User loginUser = userService.getLoginUser(request);
-        
         QueryWrapper<Task> queryWrapper = new QueryWrapper<>();
-        // 只能看自己的任务
-        queryWrapper.eq("courierId", loginUser.getId());
-        
+        if (!userService.isAdmin(loginUser)) {
+            queryWrapper.eq("courierId", loginUser.getId());
+        } else if (queryRequest.getCourierId() != null) {
+            queryWrapper.eq("courierId", queryRequest.getCourierId());
+        }
         queryWrapper.eq(StringUtils.isNotBlank(queryRequest.getTrackingNo()), "trackingNo", queryRequest.getTrackingNo());
         queryWrapper.eq(queryRequest.getTaskType() != null, "taskType", queryRequest.getTaskType());
+        queryWrapper.eq(queryRequest.getProblemStatus() != null, "problemStatus", queryRequest.getProblemStatus());
         if (queryRequest.getStatus() != null) {
             if (queryRequest.getStatus() == 1) {
-                // 如果前端传1(代表已完成Tab)，则把成功的(1)和异常的(2)全查出来
-                queryWrapper.in("status", 1, 2);
+                queryWrapper.in("status", 1, 2, 3);
             } else {
-                // 否则正常查询（比如 0-待处理）
                 queryWrapper.eq("status", queryRequest.getStatus());
             }
         }
+        if (Boolean.TRUE.equals(queryRequest.getOnlyTimeout())) {
+            queryWrapper.eq("status", 0).lt("expectCompleteTime", new Date());
+        }
         queryWrapper.orderByDesc("createTime");
-
-        Page<Task> taskPage = taskService.page(new Page<>(queryRequest.getCurrent(), queryRequest.getPageSize()), queryWrapper);
-        return ResultUtils.success(taskPage);
+        return ResultUtils.success(taskService.page(new Page<>(queryRequest.getCurrent(), queryRequest.getPageSize()), queryWrapper));
     }
 }

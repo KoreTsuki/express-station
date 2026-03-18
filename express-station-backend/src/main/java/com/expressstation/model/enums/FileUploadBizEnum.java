@@ -5,17 +5,13 @@ import java.util.List;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.ObjectUtils;
 
-/**
- * 文件上传业务类型枚举
- *
-
- */
 public enum FileUploadBizEnum {
 
-    USER_AVATAR("用户头像", "user_avatar");
+    USER_AVATAR("user avatar", "user_avatar"),
+    WAYBILL_PROOF("waybill proof", "waybill_proof"),
+    TASK_PROOF("task proof", "task_proof");
 
     private final String text;
-
     private final String value;
 
     FileUploadBizEnum(String text, String value) {
@@ -23,26 +19,15 @@ public enum FileUploadBizEnum {
         this.value = value;
     }
 
-    /**
-     * 获取值列表
-     *
-     * @return
-     */
     public static List<String> getValues() {
         return Arrays.stream(values()).map(item -> item.value).collect(Collectors.toList());
     }
 
-    /**
-     * 根据 value 获取枚举
-     *
-     * @param value
-     * @return
-     */
     public static FileUploadBizEnum getEnumByValue(String value) {
         if (ObjectUtils.isEmpty(value)) {
             return null;
         }
-        for (FileUploadBizEnum anEnum : FileUploadBizEnum.values()) {
+        for (FileUploadBizEnum anEnum : values()) {
             if (anEnum.value.equals(value)) {
                 return anEnum;
             }

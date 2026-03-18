@@ -13,80 +13,68 @@ import com.expressstation.model.entity.User;
 import com.expressstation.model.enums.UserRoleEnum;
 import com.expressstation.model.vo.LoginUserVO;
 import com.expressstation.model.vo.UserVO;
+import com.expressstation.service.SysConfigService;
 import com.expressstation.service.UserService;
 import com.expressstation.utils.SqlUtils;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.stream.Collectors;
+import javax.annotation.Resource;
+import javax.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.util.DigestUtils;
 
-import javax.servlet.http.HttpServletRequest;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.stream.Collectors;
-
-/**
- * @description 针对表【user(用户信息)】的数据库操作Service实现
- */
 @Service
 @Slf4j
 public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements UserService {
 
-    /**
-     * 盐值，混淆密码
-     */
     public static final String SALT = "express_station";
+    private static final int ACCOUNT_STATUS_ACTIVE = 0;
+    private static final int ACCOUNT_STATUS_LOCKED = 1;
+    private static final int ACCOUNT_STATUS_DISABLED = 2;
+
+    @Resource
+    private SysConfigService sysConfigService;
 
     @Override
     public long userRegister(String userAccount, String userPassword, String checkPassword, String phone, Integer roleType) {
-        // 1. 校验
         if (StringUtils.isAnyBlank(userAccount, userPassword, checkPassword, phone)) {
-            throw new BusinessException(ErrorCode.PARAMS_ERROR, "参数为空");
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "params is blank");
         }
         if (userAccount.length() < 4) {
-            throw new BusinessException(ErrorCode.PARAMS_ERROR, "用户账号过短");
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "user account too short");
         }
         if (userPassword.length() < 8 || checkPassword.length() < 8) {
-            throw new BusinessException(ErrorCode.PARAMS_ERROR, "用户密码过短");
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "password too short");
         }
-        // 密码和校验密码相同
         if (!userPassword.equals(checkPassword)) {
-            throw new BusinessException(ErrorCode.PARAMS_ERROR, "两次输入的密码不一致");
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "passwords are inconsistent");
         }
-
-        // 默认角色设为客户(0)
         if (roleType == null) {
-            roleType = UserRoleEnum.CUSTOMER.getValue(); // 假设你的枚举中定义了 CUSTOMER(0)
+            roleType = UserRoleEnum.CUSTOMER.getValue();
         }
-
         synchronized (userAccount.intern()) {
-            // 账户不能重复
-            QueryWrapper<User> queryWrapper = new QueryWrapper<>();
-            queryWrapper.eq("userAccount", userAccount);
-            long count = this.baseMapper.selectCount(queryWrapper);
-            if (count > 0) {
-                throw new BusinessException(ErrorCode.PARAMS_ERROR, "账号重复");
+            if (this.count(new QueryWrapper<User>().eq("userAccount", userAccount)) > 0) {
+                throw new BusinessException(ErrorCode.PARAMS_ERROR, "account exists");
             }
-
-            // 手机号不能重复
-            QueryWrapper<User> phoneQuery = new QueryWrapper<>();
-            phoneQuery.eq("phone", phone);
-            if (this.baseMapper.selectCount(phoneQuery) > 0) {
-                throw new BusinessException(ErrorCode.PARAMS_ERROR, "手机号已被注册");
+            if (this.count(new QueryWrapper<User>().eq("phone", phone)) > 0) {
+                throw new BusinessException(ErrorCode.PARAMS_ERROR, "phone exists");
             }
-
-            // 2. 加密
-            String encryptPassword = DigestUtils.md5DigestAsHex((SALT + userPassword).getBytes());
-            // 3. 插入数据
             User user = new User();
             user.setUserAccount(userAccount);
-            user.setUserPassword(encryptPassword);
+            user.setUserPassword(DigestUtils.md5DigestAsHex((SALT + userPassword).getBytes()));
             user.setPhone(phone);
             user.setRoleType(roleType);
+            user.setAccountStatus(ACCOUNT_STATUS_ACTIVE);
+            user.setPasswordErrorCount(0);
+            user.setPasswordUpdateTime(new Date());
             boolean saveResult = this.save(user);
             if (!saveResult) {
-                throw new BusinessException(ErrorCode.SYSTEM_ERROR, "注册失败，数据库错误");
+                throw new BusinessException(ErrorCode.SYSTEM_ERROR, "register failed");
             }
             return user.getId();
         }
@@ -94,83 +82,79 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
 
     @Override
     public LoginUserVO userLogin(String userAccount, String userPassword, HttpServletRequest request) {
-        // 1. 校验
         if (StringUtils.isAnyBlank(userAccount, userPassword)) {
-            throw new BusinessException(ErrorCode.PARAMS_ERROR, "参数为空");
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "params is blank");
         }
-        if (userAccount.length() < 4) {
-            throw new BusinessException(ErrorCode.PARAMS_ERROR, "账号错误");
-        }
-        if (userPassword.length() < 8) {
-            throw new BusinessException(ErrorCode.PARAMS_ERROR, "密码错误");
-        }
-        // 2. 加密
-        String encryptPassword = DigestUtils.md5DigestAsHex((SALT + userPassword).getBytes());
-        // 查询用户是否存在
-        QueryWrapper<User> queryWrapper = new QueryWrapper<>();
-        queryWrapper.eq("userAccount", userAccount);
-        queryWrapper.eq("userPassword", encryptPassword);
-        User user = this.baseMapper.selectOne(queryWrapper);
-        // 用户不存在
+        User user = this.getOne(new QueryWrapper<User>().eq("userAccount", userAccount));
         if (user == null) {
-            log.info("user login failed, userAccount cannot match userPassword");
-            throw new BusinessException(ErrorCode.PARAMS_ERROR, "用户不存在或密码错误");
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "account or password error");
         }
-        // 3. 记录用户的登录态
+        if (ACCOUNT_STATUS_DISABLED == user.getAccountStatus()) {
+            throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "account disabled");
+        }
+        if (ACCOUNT_STATUS_LOCKED == user.getAccountStatus()) {
+            throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "account locked");
+        }
+        String encryptPassword = DigestUtils.md5DigestAsHex((SALT + userPassword).getBytes());
+        if (!encryptPassword.equals(user.getUserPassword())) {
+            int maxFailCount = sysConfigService.getIntConfig("ACCOUNT_MAX_FAIL_COUNT", 5);
+            int currentErrorCount = user.getPasswordErrorCount() == null ? 0 : user.getPasswordErrorCount();
+            user.setPasswordErrorCount(currentErrorCount + 1);
+            if (user.getPasswordErrorCount() >= maxFailCount) {
+                user.setAccountStatus(ACCOUNT_STATUS_LOCKED);
+                user.setLockTime(new Date());
+            }
+            this.updateById(user);
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "account or password error");
+        }
+        user.setPasswordErrorCount(0);
+        user.setLockTime(null);
+        user.setLastLoginTime(new Date());
+        user.setAccountStatus(ACCOUNT_STATUS_ACTIVE);
+        this.updateById(user);
         request.getSession().setAttribute(UserConstant.USER_LOGIN_STATE, user);
         return this.getLoginUserVO(user);
     }
 
     @Override
     public User getLoginUser(HttpServletRequest request) {
-        // 先判断是否已登录
         Object userObj = request.getSession().getAttribute(UserConstant.USER_LOGIN_STATE);
         User currentUser = (User) userObj;
         if (currentUser == null || currentUser.getId() == null) {
             throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR);
         }
-        // 从数据库查询（追求性能的话可以注释，直接走缓存）
-        long userId = currentUser.getId();
-        currentUser = this.getById(userId);
+        currentUser = this.getById(currentUser.getId());
         if (currentUser == null) {
             throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR);
+        }
+        if (ACCOUNT_STATUS_DISABLED == currentUser.getAccountStatus()) {
+            throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "account disabled");
         }
         return currentUser;
     }
 
     @Override
     public User getLoginUserPermitNull(HttpServletRequest request) {
-        // 先判断是否已登录
         Object userObj = request.getSession().getAttribute(UserConstant.USER_LOGIN_STATE);
         User currentUser = (User) userObj;
         if (currentUser == null || currentUser.getId() == null) {
             return null;
         }
-        // 从数据库查询（追求性能的话可以注释，直接走缓存）
-        long userId = currentUser.getId();
-        return this.getById(userId);
+        return this.getById(currentUser.getId());
     }
 
     @Override
     public boolean isAdmin(HttpServletRequest request) {
-        // 仅管理员可查询
-        Object userObj = request.getSession().getAttribute(UserConstant.USER_LOGIN_STATE);
-        User user = (User) userObj;
-        return isAdmin(user);
+        return isAdmin((User) request.getSession().getAttribute(UserConstant.USER_LOGIN_STATE));
     }
 
     @Override
     public boolean isAdmin(User user) {
-        // 根据你的数据库设计，2 代表网点管理员
         return user != null && UserRoleEnum.ADMIN.getValue().equals(user.getRoleType());
     }
 
     @Override
     public boolean userLogout(HttpServletRequest request) {
-        if (request.getSession().getAttribute(UserConstant.USER_LOGIN_STATE) == null) {
-            throw new BusinessException(ErrorCode.OPERATION_ERROR, "未登录");
-        }
-        // 移除登录态
         request.getSession().removeAttribute(UserConstant.USER_LOGIN_STATE);
         return true;
     }
@@ -205,26 +189,31 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
 
     @Override
     public QueryWrapper<User> getQueryWrapper(UserQueryRequest userQueryRequest) {
+        QueryWrapper<User> queryWrapper = new QueryWrapper<>();
         if (userQueryRequest == null) {
-            throw new BusinessException(ErrorCode.PARAMS_ERROR, "请求参数为空");
+            return queryWrapper;
         }
-        Long id = userQueryRequest.getId();
-        String userAccount = userQueryRequest.getUserAccount();
-        String realName = userQueryRequest.getRealName();
-        String phone = userQueryRequest.getPhone();
-        Integer roleType = userQueryRequest.getRoleType();
+        queryWrapper.eq(userQueryRequest.getId() != null, "id", userQueryRequest.getId());
+        queryWrapper.eq(userQueryRequest.getRoleType() != null, "roleType", userQueryRequest.getRoleType());
+        queryWrapper.eq(userQueryRequest.getAccountStatus() != null, "accountStatus", userQueryRequest.getAccountStatus());
+        queryWrapper.like(StringUtils.isNotBlank(userQueryRequest.getUserAccount()), "userAccount", userQueryRequest.getUserAccount());
+        queryWrapper.like(StringUtils.isNotBlank(userQueryRequest.getRealName()), "realName", userQueryRequest.getRealName());
+        queryWrapper.like(StringUtils.isNotBlank(userQueryRequest.getPhone()), "phone", userQueryRequest.getPhone());
+        queryWrapper.like(StringUtils.isNotBlank(userQueryRequest.getBranchName()), "branchName", userQueryRequest.getBranchName());
         String sortField = userQueryRequest.getSortField();
         String sortOrder = userQueryRequest.getSortOrder();
-
-        QueryWrapper<User> queryWrapper = new QueryWrapper<>();
-        queryWrapper.eq(id != null, "id", id);
-        queryWrapper.eq(roleType != null, "roleType", roleType);
-        queryWrapper.like(StringUtils.isNotBlank(userAccount), "userAccount", userAccount);
-        queryWrapper.like(StringUtils.isNotBlank(realName), "realName", realName);
-        queryWrapper.like(StringUtils.isNotBlank(phone), "phone", phone);
-
-        queryWrapper.orderBy(SqlUtils.validSortField(sortField), sortOrder.equals(CommonConstant.SORT_ORDER_ASC),
-                sortField);
+        queryWrapper.orderBy(SqlUtils.validSortField(sortField), CommonConstant.SORT_ORDER_ASC.equals(sortOrder), sortField);
+        queryWrapper.orderByDesc("createTime");
         return queryWrapper;
+    }
+
+    @Override
+    public boolean unlockUser(Long userId) {
+        User user = new User();
+        user.setId(userId);
+        user.setAccountStatus(ACCOUNT_STATUS_ACTIVE);
+        user.setPasswordErrorCount(0);
+        user.setLockTime(null);
+        return this.updateById(user);
     }
 }

@@ -1,154 +1,163 @@
 <template>
   <div id="sysConfigView">
-    <a-card title="系统参数配置" class="shadow-card" :bordered="false">
-      <template #extra>
-        <a-tag color="red">
-          <template #icon><icon-safe /></template>
-          核心配置，仅限管理员操作
-        </a-tag>
-      </template>
+    <a-card title="系统配置" :bordered="false">
+      <a-tabs default-active-key="config" @change="handleTabChange">
+        <a-tab-pane key="config" title="参数配置">
+          <a-table :data="configList" :loading="loading" :pagination="false">
+            <template #columns>
+              <a-table-column title="参数名称" data-index="configName" />
+              <a-table-column title="参数键名" data-index="configKey" />
+              <a-table-column title="参数键值" data-index="configValue" />
+              <a-table-column title="备注" data-index="remark" />
+              <a-table-column title="操作">
+                <template #cell="{ record }">
+                  <a-button type="text" @click="openEditModal(record)">编辑</a-button>
+                </template>
+              </a-table-column>
+            </template>
+          </a-table>
+        </a-tab-pane>
 
-      <a-alert type="warning" style="margin-bottom: 20px;">
-        修改全局参数会立即影响线上所有新产生的业务数据（如运费计算、超时判定等），请谨慎操作！
-      </a-alert>
+        <a-tab-pane key="log" title="操作日志">
+          <a-table :data="logList" :loading="loading" :pagination="logPagination" @page-change="onLogPageChange">
+            <template #columns>
+              <a-table-column title="操作时间" data-index="createTime" />
+              <a-table-column title="操作人" data-index="operatorName" />
+              <a-table-column title="请求路径" data-index="requestPath" />
+              <a-table-column title="请求方法" data-index="requestMethod" />
+              <a-table-column title="耗时(ms)" data-index="costMillis" />
+              <a-table-column title="状态">
+                <template #cell="{ record }">
+                  <a-tag :color="record.success === 1 ? 'green' : 'red'">{{ record.success === 1 ? '成功' : '失败' }}</a-tag>
+                </template>
+              </a-table-column>
+            </template>
+          </a-table>
+        </a-tab-pane>
 
-      <a-table :data="dataList" :loading="loading" :pagination="false">
-        <template #columns>
-          <a-table-column title="参数名称" data-index="configName">
-            <template #cell="{ record }">
-              <span style="font-weight: bold; color: #1D2129">{{ record.configName }}</span>
+        <a-tab-pane key="backup" title="数据备份">
+          <a-space style="margin-bottom: 16px">
+            <a-button type="primary" @click="handleCreateBackup">创建备份</a-button>
+            <a-button @click="loadBackups">刷新列表</a-button>
+          </a-space>
+          <a-table :data="backupList" :loading="loading" :pagination="false">
+            <template #columns>
+              <a-table-column title="备份名称" data-index="backupName" />
+              <a-table-column title="文件路径" data-index="filePath" />
+              <a-table-column title="文件大小" data-index="backupSize" />
+              <a-table-column title="恢复时间" data-index="restoreTime" />
+              <a-table-column title="操作">
+                <template #cell="{ record }">
+                  <a-popconfirm content="确定要恢复到该备份版本吗？" @ok="handleRestore(record)">
+                    <a-button type="text" status="warning">恢复</a-button>
+                  </a-popconfirm>
+                </template>
+              </a-table-column>
             </template>
-          </a-table-column>
-          <a-table-column title="参数键名 (Key)" data-index="configKey">
-            <template #cell="{ record }">
-              <a-tag color="arcoblue">{{ record.configKey }}</a-tag>
-            </template>
-          </a-table-column>
-          <a-table-column title="当前参数值" data-index="configValue">
-            <template #cell="{ record }">
-              <a-typography-text type="success" style="font-size: 16px; font-weight: bold;">
-                {{ record.configValue }}
-              </a-typography-text>
-            </template>
-          </a-table-column>
-          <a-table-column title="备注说明" data-index="remark" />
-          <a-table-column title="最后修改时间" data-index="updateTime" />
-          <a-table-column title="操作" align="center">
-            <template #cell="{ record }">
-              <a-button type="primary" size="small" @click="openEditModal(record)">
-                <template #icon><icon-edit /></template> 修改
-              </a-button>
-            </template>
-          </a-table-column>
-        </template>
-      </a-table>
+          </a-table>
+        </a-tab-pane>
+      </a-tabs>
     </a-card>
 
-    <a-modal v-model:visible="modalVisible" title="修改系统参数" @ok="handleUpdate" :ok-loading="submitLoading">
+    <a-modal v-model:visible="modalVisible" title="编辑配置" @ok="handleUpdate" :ok-loading="submitLoading">
       <a-form :model="editForm" layout="vertical">
-        <a-form-item label="参数名称">
-          <a-input v-model="editForm.configName" disabled />
-        </a-form-item>
-        <a-form-item label="参数键名">
-          <a-input v-model="editForm.configKey" disabled />
-        </a-form-item>
-        <a-form-item label="参数值" required tooltip="请严格按照原有数据格式填写（如数字、字符串等）">
-          <a-input v-model="editForm.configValue" placeholder="请输入新的参数值" />
-        </a-form-item>
-        <a-form-item label="备注说明">
-          <a-textarea v-model="editForm.remark" placeholder="可补充修改原因或规则说明" />
-        </a-form-item>
+        <a-form-item label="参数名称"><a-input v-model="editForm.configName" disabled /></a-form-item>
+        <a-form-item label="参数键名"><a-input v-model="editForm.configKey" disabled /></a-form-item>
+        <a-form-item label="参数键值"><a-input v-model="editForm.configValue" /></a-form-item>
+        <a-form-item label="备注"><a-textarea v-model="editForm.remark" /></a-form-item>
       </a-form>
     </a-modal>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue';
-import { Message } from '@arco-design/web-vue';
-import { IconSafe, IconEdit } from '@arco-design/web-vue/es/icon';
-import API from '@/api';
+import { onMounted, reactive, ref } from "vue";
+import { Message } from "@arco-design/web-vue";
+import API from "@/api";
 
-// 页面状态
 const loading = ref(false);
 const submitLoading = ref(false);
-const dataList = ref([]);
 const modalVisible = ref(false);
+const configList = ref<any[]>([]);
+const logList = ref<any[]>([]);
+const backupList = ref<any[]>([]);
+const logPagination = reactive({ total: 0, current: 1, pageSize: 10, showTotal: true });
+const editForm = reactive<any>({ id: undefined, configName: "", configKey: "", configValue: "", remark: "" });
 
-// 编辑表单
-const editForm = reactive({
-  id: undefined,
-  configName: '',
-  configKey: '',
-  configValue: '',
-  remark: ''
-});
-
-/**
- * 加载全部参数列表
- */
-const loadData = async () => {
+const loadConfigs = async () => {
   loading.value = true;
   try {
-    const res: any = await API.listConfigs();
-    dataList.value = res || [];
-  } catch (e) {
-    console.error("加载参数失败", e);
+    configList.value = (await API.listConfigs()) || [];
   } finally {
     loading.value = false;
   }
 };
 
-/**
- * 打开修改弹窗并回显数据
- */
+const loadLogs = async () => {
+  loading.value = true;
+  try {
+    const res: any = await API.listLogs({ current: logPagination.current, pageSize: logPagination.pageSize });
+    logList.value = res.records || [];
+    logPagination.total = res.total || 0;
+  } finally {
+    loading.value = false;
+  }
+};
+
+const loadBackups = async () => {
+  loading.value = true;
+  try {
+    backupList.value = (await API.listBackups()) || [];
+  } finally {
+    loading.value = false;
+  }
+};
+
+const handleTabChange = (key: string) => {
+  if (key === "config") loadConfigs();
+  if (key === "log") loadLogs();
+  if (key === "backup") loadBackups();
+};
+
+const onLogPageChange = (current: number) => {
+  logPagination.current = current;
+  loadLogs();
+};
+
 const openEditModal = (record: any) => {
-  editForm.id = record.id;
-  editForm.configName = record.configName;
-  editForm.configKey = record.configKey;
-  editForm.configValue = record.configValue;
-  editForm.remark = record.remark;
+  Object.assign(editForm, record);
   modalVisible.value = true;
 };
 
-/**
- * 提交修改
- */
 const handleUpdate = async () => {
-  if (!editForm.configValue) {
-    Message.warning("参数值不能为空");
-    return;
-  }
   submitLoading.value = true;
   try {
-    await API.updateConfig({
-      id: editForm.id,
-      configValue: editForm.configValue,
-      remark: editForm.remark
-    });
-    Message.success("参数修改成功，全局业务已生效");
+    await API.updateConfig(editForm);
+    Message.success("修改成功");
     modalVisible.value = false;
-    loadData(); // 刷新列表
-  } catch (e) {
-    // 报错已被全局拦截
+    loadConfigs();
   } finally {
     submitLoading.value = false;
   }
 };
 
-onMounted(() => {
-  loadData();
-});
+const handleCreateBackup = async () => {
+  await API.createBackup();
+  Message.success("备份成功");
+  loadBackups();
+};
+
+const handleRestore = async (record: any) => {
+  await API.restoreBackup({ id: record.id });
+  Message.success("恢复成功");
+  loadBackups();
+};
+
+onMounted(loadConfigs);
 </script>
 
 <style scoped>
 #sysConfigView {
   padding: 24px;
-  background-color: #f2f3f5;
-  min-height: calc(100vh - 64px);
-}
-.shadow-card {
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
-  border-radius: 8px;
 }
 </style>

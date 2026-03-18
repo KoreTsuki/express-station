@@ -1,79 +1,67 @@
 <template>
   <div id="userManageView">
-    <a-card title="用户与权限管理" class="shadow-card" :bordered="false">
-      <a-row style="margin-bottom: 20px" justify="space-between">
-        <a-col :span="20">
-          <a-form :model="searchParams" layout="inline">
-            <a-form-item field="userAccount" label="账号">
-              <a-input v-model="searchParams.userAccount" placeholder="搜索系统账号" allow-clear />
-            </a-form-item>
-            <a-form-item field="realName" label="姓名">
-              <a-input v-model="searchParams.realName" placeholder="搜索真实姓名" allow-clear />
-            </a-form-item>
-            <a-form-item field="phone" label="手机号">
-              <a-input v-model="searchParams.phone" placeholder="搜索手机号" allow-clear />
-            </a-form-item>
-            <a-form-item field="roleType" label="角色">
-              <a-select v-model="searchParams.roleType" placeholder="全部角色" allow-clear style="width: 120px">
-                <a-option :value="0">普通客户</a-option>
-                <a-option :value="1">快递员</a-option>
-                <a-option :value="2">管理员</a-option>
-              </a-select>
-            </a-form-item>
-            <a-form-item>
-              <a-space>
-                <a-button type="primary" @click="loadData">
-                  <template #icon><icon-search /></template> 查询
-                </a-button>
-                <a-button @click="resetSearch">重置</a-button>
-              </a-space>
-            </a-form-item>
-          </a-form>
-        </a-col>
-        <a-col :span="4" style="text-align: right">
-          <a-button type="primary" status="success" @click="openAddModal">
-            <template #icon><icon-plus /></template> 新增用户
-          </a-button>
-        </a-col>
-      </a-row>
+    <a-card title="用户管理" :bordered="false" class="shadow-card">
+      <a-form :model="searchParams" layout="inline" style="margin-bottom: 16px">
+        <a-form-item field="userAccount" label="账号">
+          <a-input v-model="searchParams.userAccount" allow-clear placeholder="请输入账号" />
+        </a-form-item>
+        <a-form-item field="realName" label="姓名">
+          <a-input v-model="searchParams.realName" allow-clear placeholder="请输入姓名" />
+        </a-form-item>
+        <a-form-item field="branchName" label="所属网点">
+          <a-input v-model="searchParams.branchName" allow-clear placeholder="请输入网点" />
+        </a-form-item>
+        <a-form-item field="roleType" label="角色">
+          <a-select v-model="searchParams.roleType" allow-clear placeholder="请选择角色" style="width: 140px">
+            <a-option :value="0">普通用户</a-option>
+            <a-option :value="1">快递员</a-option>
+            <a-option :value="2">管理员</a-option>
+          </a-select>
+        </a-form-item>
+        <a-form-item field="accountStatus" label="状态">
+          <a-select v-model="searchParams.accountStatus" allow-clear placeholder="请选择状态" style="width: 140px">
+            <a-option :value="0">正常</a-option>
+            <a-option :value="1">锁定</a-option>
+            <a-option :value="2">禁用</a-option>
+          </a-select>
+        </a-form-item>
+        <a-form-item>
+          <a-space>
+            <a-button type="primary" @click="loadData">查询</a-button>
+            <a-button @click="resetSearch">重置</a-button>
+          </a-space>
+        </a-form-item>
+      </a-form>
 
-      <a-table
-          :data="dataList"
-          :loading="loading"
-          :pagination="pagination"
-          @page-change="onPageChange"
-      >
+      <div class="toolbar">
+        <a-button type="primary" @click="openAddModal">新增用户</a-button>
+      </div>
+
+      <a-table :data="dataList" :loading="loading" :pagination="pagination" @page-change="onPageChange">
         <template #columns>
-          <a-table-column title="ID" data-index="id" width="180" ellipsis tooltip />
-          <a-table-column title="系统账号" data-index="userAccount" />
-          <a-table-column title="姓名" data-index="realName">
+          <a-table-column title="账号" data-index="userAccount" />
+          <a-table-column title="姓名" data-index="realName" />
+          <a-table-column title="手机号" data-index="phone" />
+          <a-table-column title="所属网点" data-index="branchName">
+            <template #cell="{ record }">{{ record.branchName || '--' }}</template>
+          </a-table-column>
+          <a-table-column title="角色">
+            <template #cell="{ record }">{{ roleMap[record.roleType] }}</template>
+          </a-table-column>
+          <a-table-column title="账号状态">
             <template #cell="{ record }">
-              {{ record.realName || '--' }}
+              <a-tag :color="statusColorMap[record.accountStatus]">{{ statusMap[record.accountStatus] }}</a-tag>
             </template>
           </a-table-column>
-          <a-table-column title="手机号" data-index="phone">
-            <template #cell="{ record }">
-              {{ record.phone || '--' }}
-            </template>
-          </a-table-column>
-          <a-table-column title="系统角色" data-index="roleType">
-            <template #cell="{ record }">
-              <a-tag :color="getRoleColor(record.roleType)">
-                {{ getRoleText(record.roleType) }}
-              </a-tag>
-            </template>
-          </a-table-column>
-          <a-table-column title="创建时间" data-index="createTime" width="180" />
-          <a-table-column title="操作" align="center" fixed="right" width="150">
+          <a-table-column title="密码错误次数" data-index="passwordErrorCount" />
+          <a-table-column title="最后登录时间" data-index="lastLoginTime" />
+          <a-table-column title="操作" :width="220">
             <template #cell="{ record }">
               <a-space>
-                <a-button type="text" size="small" @click="openEditModal(record)">
-                  编辑
-                </a-button>
-                <a-popconfirm content="确定要删除该用户吗？此操作不可恢复！" type="error" @ok="handleDelete(record)">
-                  <a-button type="text" status="danger" size="small" :disabled="record.roleType === 2">
-                    删除
-                  </a-button>
+                <a-button type="text" size="small" @click="openEditModal(record)">编辑</a-button>
+                <a-button v-if="record.accountStatus === 1" type="text" size="small" status="warning" @click="handleUnlock(record)">解锁</a-button>
+                <a-popconfirm content="确定要删除该用户吗？" @ok="handleDelete(record)">
+                  <a-button type="text" size="small" status="danger">删除</a-button>
                 </a-popconfirm>
               </a-space>
             </template>
@@ -83,25 +71,34 @@
     </a-card>
 
     <a-modal v-model:visible="modalVisible" :title="modalTitle" @ok="handleSubmit" :ok-loading="submitLoading">
-      <a-alert type="info" style="margin-bottom: 20px" v-if="!form.id">
-        提示：新创建的用户默认初始登录密码为 <strong>12345678</strong>，请提醒用户登录后及时修改。
+      <a-alert v-if="!form.id" type="info" style="margin-bottom: 16px">
+        新增用户默认初始密码为 12345678，用户登录后可自行修改。
       </a-alert>
-
       <a-form :model="form" layout="vertical">
-        <a-form-item field="userAccount" label="系统账号" required tooltip="登录使用的账号名，建议使用英文或拼音">
-          <a-input v-model="form.userAccount" placeholder="请输入系统账号" :disabled="!!form.id" />
+        <a-form-item field="userAccount" label="账号" required>
+          <a-input v-model="form.userAccount" :disabled="!!form.id" />
         </a-form-item>
-        <a-form-item field="realName" label="真实姓名">
-          <a-input v-model="form.realName" placeholder="请输入用户真实姓名" />
+        <a-form-item field="realName" label="姓名">
+          <a-input v-model="form.realName" />
         </a-form-item>
-        <a-form-item field="phone" label="联系手机号">
-          <a-input v-model="form.phone" placeholder="请输入11位手机号" />
+        <a-form-item field="phone" label="手机号" required>
+          <a-input v-model="form.phone" />
         </a-form-item>
-        <a-form-item field="roleType" label="用户角色" required>
-          <a-select v-model="form.roleType" placeholder="请分配系统角色">
-            <a-option :value="0">普通客户</a-option>
+        <a-form-item field="branchName" label="所属网点">
+          <a-input v-model="form.branchName" placeholder="请输入所属网点名称" />
+        </a-form-item>
+        <a-form-item field="roleType" label="角色" required>
+          <a-select v-model="form.roleType">
+            <a-option :value="0">普通用户</a-option>
             <a-option :value="1">快递员</a-option>
             <a-option :value="2">管理员</a-option>
+          </a-select>
+        </a-form-item>
+        <a-form-item field="accountStatus" label="账号状态">
+          <a-select v-model="form.accountStatus">
+            <a-option :value="0">正常</a-option>
+            <a-option :value="1">锁定</a-option>
+            <a-option :value="2">禁用</a-option>
           </a-select>
         </a-form-item>
       </a-form>
@@ -110,159 +107,140 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue';
-import { Message } from '@arco-design/web-vue';
-import { IconSearch, IconPlus } from '@arco-design/web-vue/es/icon';
-import API from '@/api';
+import { onMounted, reactive, ref } from "vue";
+import { Message } from "@arco-design/web-vue";
+import API from "@/api";
 
-// --- 状态变量 ---
 const loading = ref(false);
 const submitLoading = ref(false);
-const dataList = ref([]);
+const dataList = ref<any[]>([]);
+const modalVisible = ref(false);
+const modalTitle = ref("新增用户");
+
+const roleMap: Record<number, string> = { 0: "普通用户", 1: "快递员", 2: "管理员" };
+const statusMap: Record<number, string> = { 0: "正常", 1: "锁定", 2: "禁用" };
+const statusColorMap: Record<number, string> = { 0: "green", 1: "orange", 2: "red" };
 
 const searchParams = reactive({
-  userAccount: '',
-  realName: '',
-  phone: '',
-  roleType: undefined,
-  current: 1,
-  pageSize: 10
-});
-
-const pagination = reactive({
-  total: 0,
+  userAccount: "",
+  realName: "",
+  branchName: "",
+  roleType: undefined as number | undefined,
+  accountStatus: undefined as number | undefined,
   current: 1,
   pageSize: 10,
-  showTotal: true
 });
 
-// 弹窗表单状态
-const modalVisible = ref(false);
-const modalTitle = ref('新增用户');
-const form = reactive({
+const pagination = reactive({ total: 0, current: 1, pageSize: 10, showTotal: true });
+
+const form = reactive<any>({
   id: undefined,
-  userAccount: '',
-  realName: '',
-  phone: '',
-  roleType: 0
+  userAccount: "",
+  realName: "",
+  phone: "",
+  branchName: "",
+  roleType: 0,
+  accountStatus: 0,
 });
 
-// --- 字典映射 ---
-const getRoleText = (roleType: number) => {
-  const map: Record<number, string> = { 0: '普通客户', 1: '快递员', 2: '管理员' };
-  return map[roleType] || '未知';
-};
-const getRoleColor = (roleType: number) => {
-  const map: Record<number, string> = { 0: 'blue', 1: 'orange', 2: 'red' };
-  return map[roleType] || 'gray';
-};
-
-// --- 核心方法 ---
-
-/** 加载表格数据 */
 const loadData = async () => {
   loading.value = true;
   try {
-    // 调用后端的 /user/list/page 接口
     const res: any = await API.listUserByPageAdmin(searchParams);
-    dataList.value = res.records;
-    pagination.total = res.total;
-  } catch (e) {
-    console.error("加载用户列表失败", e);
+    dataList.value = res.records || [];
+    pagination.total = res.total || 0;
   } finally {
     loading.value = false;
   }
 };
 
-/** 重置搜索 */
 const resetSearch = () => {
-  searchParams.userAccount = '';
-  searchParams.realName = '';
-  searchParams.phone = '';
+  searchParams.userAccount = "";
+  searchParams.realName = "";
+  searchParams.branchName = "";
   searchParams.roleType = undefined;
+  searchParams.accountStatus = undefined;
   searchParams.current = 1;
+  pagination.current = 1;
   loadData();
 };
 
-/** 分页切换 */
 const onPageChange = (current: number) => {
   searchParams.current = current;
   pagination.current = current;
   loadData();
 };
 
-/** 打开新增弹窗 */
-const openAddModal = () => {
-  modalTitle.value = '新增用户';
+const resetForm = () => {
   form.id = undefined;
-  form.userAccount = '';
-  form.realName = '';
-  form.phone = '';
+  form.userAccount = "";
+  form.realName = "";
+  form.phone = "";
+  form.branchName = "";
   form.roleType = 0;
+  form.accountStatus = 0;
+};
+
+const openAddModal = () => {
+  modalTitle.value = "新增用户";
+  resetForm();
   modalVisible.value = true;
 };
 
-/** 打开编辑弹窗 */
 const openEditModal = (record: any) => {
-  modalTitle.value = '编辑用户';
-  form.id = record.id;
-  form.userAccount = record.userAccount;
-  form.realName = record.realName;
-  form.phone = record.phone;
-  form.roleType = record.roleType;
+  modalTitle.value = "编辑用户";
+  Object.assign(form, record);
   modalVisible.value = true;
 };
 
-/** 提交表单 (新增或更新) */
 const handleSubmit = async () => {
-  if (!form.userAccount || form.roleType === undefined) {
-    Message.warning("请填写完整的必填信息");
+  if (!form.userAccount || !form.phone) {
+    Message.warning("账号和手机号不能为空");
     return;
   }
   submitLoading.value = true;
   try {
     if (form.id) {
-      // 更新操作
       await API.updateUser(form);
       Message.success("用户信息更新成功");
     } else {
-      // 新增操作
       await API.addUser(form);
-      Message.success("用户创建成功");
+      Message.success("用户添加成功");
     }
     modalVisible.value = false;
-    loadData(); // 刷新表格
-  } catch (e) {
-    // 错误在全局拦截器已处理
+    loadData();
   } finally {
     submitLoading.value = false;
   }
 };
 
-/** 删除用户 */
 const handleDelete = async (record: any) => {
-  try {
-    await API.deleteUser({ id: record.id });
-    Message.success("用户已删除");
-    loadData();
-  } catch (e) {
-    console.error(e);
-  }
+  await API.deleteUser({ id: record.id });
+  Message.success("删除成功");
+  loadData();
 };
 
-onMounted(() => {
+const handleUnlock = async (record: any) => {
+  await API.unlockUser({ id: record.id });
+  Message.success("解锁成功");
   loadData();
-});
+};
+
+onMounted(loadData);
 </script>
 
 <style scoped>
 #userManageView {
   padding: 24px;
-  background-color: #f2f3f5;
-  min-height: calc(100vh - 64px);
 }
+
 .shadow-card {
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
-  border-radius: 8px;
+  border-radius: 12px;
+}
+
+.toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 16px;
 }
 </style>

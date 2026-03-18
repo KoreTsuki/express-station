@@ -1,19 +1,15 @@
 package com.expressstation.model.vo;
 
 import com.expressstation.model.entity.Waybill;
-import lombok.Data;
-import org.springframework.beans.BeanUtils;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.Date;
+import lombok.Data;
+import org.springframework.beans.BeanUtils;
 
-/**
- * 运单视图对象
- */
 @Data
 public class WaybillVO implements Serializable {
     private static final long serialVersionUID = 1L;
-
     private Long id;
     private String trackingNo;
     private Long senderId;
@@ -26,11 +22,14 @@ public class WaybillVO implements Serializable {
     private BigDecimal weight;
     private BigDecimal freightFee;
     private Integer status;
+    private Long assignedCourierId;
+    private String pickupProofUrl;
+    private String deliveryProofUrl;
+    private Date pickupTime;
+    private Date deliveryTime;
     private Date createTime;
+    private Date updateTime;
 
-    /**
-     * 对象转包装类
-     */
     public static WaybillVO objToVo(Waybill waybill) {
         if (waybill == null) {
             return null;

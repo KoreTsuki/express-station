@@ -7,16 +7,33 @@ import com.expressstation.exception.BusinessException;
 import com.expressstation.mapper.TaskMapper;
 import com.expressstation.model.dto.task.TaskAddRequest;
 import com.expressstation.model.dto.task.TaskCompleteRequest;
-import com.expressstation.model.entity.*;
-import com.expressstation.service.*;
-import org.apache.commons.lang3.StringUtils;
-import org.springframework.beans.BeanUtils;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
+import com.expressstation.model.dto.task.TaskProblemHandleRequest;
+import com.expressstation.model.entity.DispatchArea;
+import com.expressstation.model.entity.Inventory;
+import com.expressstation.model.entity.LogisticsRecord;
+import com.expressstation.model.entity.Task;
+import com.expressstation.model.entity.User;
+import com.expressstation.model.entity.Waybill;
+import com.expressstation.model.enums.UserRoleEnum;
+import com.expressstation.service.DispatchAreaService;
+import com.expressstation.service.InventoryService;
+import com.expressstation.service.LogisticsRecordService;
+import com.expressstation.service.SysConfigService;
+import com.expressstation.service.TaskService;
+import com.expressstation.service.UserService;
+import com.expressstation.service.WaybillService;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import javax.annotation.Resource;
 import javax.servlet.http.HttpServletRequest;
-import java.util.Date;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.BeanUtils;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class TaskServiceImpl extends ServiceImpl<TaskMapper, Task> implements TaskService {
@@ -28,59 +45,93 @@ public class TaskServiceImpl extends ServiceImpl<TaskMapper, Task> implements Ta
     @Resource
     private LogisticsRecordService logisticsRecordService;
     @Resource
+    @Lazy
     private InventoryService inventoryService;
+    @Resource
+    private DispatchAreaService dispatchAreaService;
+    @Resource
+    private SysConfigService sysConfigService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Long assignTask(TaskAddRequest taskAddRequest, HttpServletRequest request) {
         User loginUser = userService.getLoginUser(request);
-        String trackingNo = taskAddRequest.getTrackingNo();
+        return createTask(taskAddRequest, loginUser.getId());
+    }
 
-        // 1. 校验运单是否存在
-        QueryWrapper<Waybill> waybillQw = new QueryWrapper<>();
-        waybillQw.eq("trackingNo", trackingNo);
-        Waybill waybill = waybillService.getOne(waybillQw);
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Long autoAssignDeliveryTask(Waybill waybill, Long operatorId) {
+        TaskAddRequest addRequest = new TaskAddRequest();
+        addRequest.setTrackingNo(waybill.getTrackingNo());
+        addRequest.setTaskType(2);
+        addRequest.setAutoAssigned(1);
+        addRequest.setRemark("auto assigned by system");
+        addRequest.setCourierId(chooseCourierId(waybill));
+        if (addRequest.getCourierId() == null) {
+            return null;
+        }
+        return createTask(addRequest, operatorId);
+    }
+
+    private Long createTask(TaskAddRequest taskAddRequest, Long operatorId) {
+        Waybill waybill = waybillService.getOne(new QueryWrapper<Waybill>().eq("trackingNo", taskAddRequest.getTrackingNo()));
         if (waybill == null) {
-            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "运单不存在");
+            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "waybill not found");
         }
-
-        // 指派派件任务的前置校验
-        if (taskAddRequest.getTaskType() == 2 && waybill.getStatus() != 3) {
-            throw new BusinessException(ErrorCode.OPERATION_ERROR, "操作失败：只有【已到站】的快递才能指派派送任务！");
-        }
-        // 指派揽收任务的前置校验
-        if (taskAddRequest.getTaskType() == 1 && waybill.getStatus() != 0) {
-            throw new BusinessException(ErrorCode.OPERATION_ERROR, "操作失败：该运单当前状态不可指派揽收任务！");
-        }
-
-        // 2. 校验快递员是否存在
         User courier = userService.getById(taskAddRequest.getCourierId());
-        if (courier == null || courier.getRoleType() != 1) {
-            throw new BusinessException(ErrorCode.PARAMS_ERROR, "指定的快递员无效");
+        if (courier == null || !UserRoleEnum.COURIER.getValue().equals(courier.getRoleType()) || !Integer.valueOf(0).equals(courier.getAccountStatus())) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "courier invalid");
         }
-
-        // 3. 创建任务
+        if (taskAddRequest.getTaskType() == 1 && waybill.getStatus() != 0) {
+            throw new BusinessException(ErrorCode.OPERATION_ERROR, "waybill status does not support pickup task");
+        }
+        if (taskAddRequest.getTaskType() == 2 && waybill.getStatus() != 3) {
+            throw new BusinessException(ErrorCode.OPERATION_ERROR, "waybill status does not support delivery task");
+        }
+        if (this.count(new QueryWrapper<Task>().eq("trackingNo", taskAddRequest.getTrackingNo()).eq("taskType", taskAddRequest.getTaskType()).eq("status", 0)) > 0) {
+            throw new BusinessException(ErrorCode.OPERATION_ERROR, "pending task already exists");
+        }
         Task task = new Task();
         BeanUtils.copyProperties(taskAddRequest, task);
-        task.setStatus(0); // 待处理
-        this.save(task);
-
-        // 4. 更新运单状态 (如果是派件任务，状态变更为 4-派件中)
+        task.setStatus(0);
+        task.setProblemStatus(0);
+        task.setAutoAssigned(taskAddRequest.getAutoAssigned() == null ? 0 : taskAddRequest.getAutoAssigned());
         if (task.getTaskType() == 2) {
-            waybill.setStatus(4); // 派件中是 4
+            int timeoutHours = sysConfigService.getIntConfig("DISPATCH_TIMEOUT_HOURS", 4);
+            task.setExpectCompleteTime(new Date(System.currentTimeMillis() + TimeUnit.HOURS.toMillis(timeoutHours)));
+            waybill.setStatus(4);
+            waybill.setAssignedCourierId(task.getCourierId());
             waybillService.updateById(waybill);
         }
-
-        // 5. 写入物流轨迹记录
+        this.save(task);
         LogisticsRecord record = new LogisticsRecord();
-        record.setTrackingNo(trackingNo);
+        record.setTrackingNo(task.getTrackingNo());
         record.setNodeStatus(waybill.getStatus());
-        record.setOperatorId(loginUser.getId());
-        String action = task.getTaskType() == 1 ? "上门揽件" : "派送";
-        record.setDescription(String.format("【网点分配】已将任务指派给快递员 %s 进行%s，联系电话：%s", courier.getRealName(), action, courier.getPhone()));
-        logisticsRecordService.save(record);
-
+        record.setOperatorId(operatorId);
+        record.setDescription(String.format("task assigned to courier %s, taskType=%s", StringUtils.defaultIfBlank(courier.getRealName(), courier.getUserAccount()), task.getTaskType()));
+        logisticsRecordService.saveWithPush(record, "task assignment pushed");
         return task.getId();
+    }
+
+    private Long chooseCourierId(Waybill waybill) {
+        List<DispatchArea> dispatchAreas = dispatchAreaService.list();
+        for (DispatchArea dispatchArea : dispatchAreas) {
+            if (StringUtils.isNotBlank(dispatchArea.getAreaName()) && StringUtils.contains(waybill.getReceiverAddress(), dispatchArea.getAreaName())) {
+                User courier = userService.getById(dispatchArea.getCourierId());
+                if (courier != null && UserRoleEnum.COURIER.getValue().equals(courier.getRoleType()) && Integer.valueOf(0).equals(courier.getAccountStatus())) {
+                    return courier.getId();
+                }
+            }
+        }
+        List<User> couriers = userService.list(new QueryWrapper<User>().eq("roleType", 1).eq("accountStatus", 0));
+        if (couriers.isEmpty()) {
+            return null;
+        }
+        return couriers.stream()
+                .min(Comparator.comparingLong(item -> this.count(new QueryWrapper<Task>().eq("courierId", item.getId()).eq("status", 0))))
+                .map(User::getId)
+                .orElse(null);
     }
 
     @Override
@@ -89,72 +140,78 @@ public class TaskServiceImpl extends ServiceImpl<TaskMapper, Task> implements Ta
         User loginUser = userService.getLoginUser(request);
         Task task = this.getById(taskCompleteRequest.getId());
         if (task == null) {
-            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "任务不存在");
+            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "task not found");
         }
-
-        // 只能完成自己的任务（管理员除外）
         if (!task.getCourierId().equals(loginUser.getId()) && !userService.isAdmin(loginUser)) {
-            throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "无权操作他人的任务");
+            throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "no auth");
         }
-
-        // 1. 获取运单
-        QueryWrapper<Waybill> waybillQw = new QueryWrapper<>();
-        waybillQw.eq("trackingNo", task.getTrackingNo());
-        Waybill waybill = waybillService.getOne(waybillQw);
-
+        Waybill waybill = waybillService.getOne(new QueryWrapper<Waybill>().eq("trackingNo", task.getTrackingNo()));
         if (waybill == null) {
-            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "关联的运单不存在");
+            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "waybill not found");
         }
-
-        // 完成任务的前置状态严格校验
-        if (task.getStatus() == 1) { // 如果是成功完成
-            if (task.getTaskType() == 1 && waybill.getStatus() != 0) {
-                throw new BusinessException(ErrorCode.OPERATION_ERROR, "运单当前不是【待取件】状态，无法确认揽收");
-            }
-            if (task.getTaskType() == 2 && waybill.getStatus() != 4) {
-                throw new BusinessException(ErrorCode.OPERATION_ERROR, "运单当前不是【派件中】状态，无法确认签收");
-            }
-        }
-
-        // 2. 更新任务状态
         task.setStatus(taskCompleteRequest.getStatus());
-        if (StringUtils.isNotBlank(taskCompleteRequest.getRemark())) {
-            task.setRemark(taskCompleteRequest.getRemark());
-        }
+        task.setRemark(taskCompleteRequest.getRemark());
+        task.setProofUrl(taskCompleteRequest.getProofUrl());
+        task.setProofRemark(taskCompleteRequest.getProofRemark());
         task.setCompleteTime(new Date());
-        this.updateById(task);
-
-        // 3. 联动更新运单状态和写入轨迹
         LogisticsRecord record = new LogisticsRecord();
-        record.setTrackingNo(waybill.getTrackingNo());
+        record.setTrackingNo(task.getTrackingNo());
         record.setOperatorId(loginUser.getId());
-
-        // 任务成功完成
-        if (task.getStatus() == 1) {
-            if (task.getTaskType() == 1) { // 收件完成 -> 变为 已揽收(1)
+        if (Integer.valueOf(1).equals(taskCompleteRequest.getStatus())) {
+            if (Integer.valueOf(1).equals(task.getTaskType())) {
                 waybill.setStatus(1);
-                record.setDescription(String.format("【已揽收】快递员 %s 已揽收成功", loginUser.getRealName()));
-            } else if (task.getTaskType() == 2) { // 派件完成 -> 变为 已签收(5)
+                waybill.setPickupProofUrl(taskCompleteRequest.getProofUrl());
+                waybill.setPickupTime(new Date());
+                record.setNodeStatus(1);
+                record.setDescription("pickup completed and proof archived");
+            } else {
                 waybill.setStatus(5);
-                record.setDescription(String.format("【已签收】快递已由收件人签收，派件员 %s", loginUser.getRealName()));
-                // 仓库自动出库
-                Inventory inventory = inventoryService.getOne(new QueryWrapper<Inventory>().eq("trackingNo", waybill.getTrackingNo()));
+                waybill.setDeliveryProofUrl(taskCompleteRequest.getProofUrl());
+                waybill.setDeliveryTime(new Date());
+                record.setNodeStatus(5);
+                record.setDescription("delivery completed and proof archived");
+                Inventory inventory = inventoryService.getOne(new QueryWrapper<Inventory>().eq("trackingNo", waybill.getTrackingNo()).eq("status", 1));
                 if (inventory != null) {
                     inventory.setStatus(2);
+                    inventory.setOutboundTime(new Date());
                     inventoryService.updateById(inventory);
                 }
             }
+            task.setProblemStatus(0);
+        } else {
+            waybill.setStatus(6);
+            task.setProblemType(taskCompleteRequest.getProblemType());
+            task.setProblemDescription(StringUtils.defaultIfBlank(taskCompleteRequest.getProblemDescription(), taskCompleteRequest.getRemark()));
+            task.setProblemStatus(1);
+            record.setNodeStatus(6);
+            record.setDescription("abnormal task registered: " + StringUtils.defaultIfBlank(task.getProblemDescription(), "unknown reason"));
         }
-        // 任务异常
-        else if (task.getStatus() == 2) {
-            waybill.setStatus(6); // 异常状态 (6)
-            record.setDescription(String.format("【异常】处理异常，原因：%s", task.getRemark()));
-        }
-
+        this.updateById(task);
         waybillService.updateById(waybill);
-        record.setNodeStatus(waybill.getStatus());
-        logisticsRecordService.save(record);
+        return logisticsRecordService.saveWithPush(record, "task completion pushed");
+    }
 
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public boolean handleProblem(TaskProblemHandleRequest handleRequest, HttpServletRequest request) {
+        User loginUser = userService.getLoginUser(request);
+        if (!userService.isAdmin(loginUser)) {
+            throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "admin only");
+        }
+        Task task = this.getById(handleRequest.getId());
+        if (task == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "task not found");
+        }
+        task.setProblemStatus(handleRequest.getProblemStatus());
+        task.setProblemHandleRemark(handleRequest.getProblemHandleRemark());
+        task.setProblemHandleTime(new Date());
+        this.updateById(task);
+        LogisticsRecord record = new LogisticsRecord();
+        record.setTrackingNo(task.getTrackingNo());
+        record.setNodeStatus(6);
+        record.setOperatorId(loginUser.getId());
+        record.setDescription("problem handled: " + StringUtils.defaultIfBlank(handleRequest.getProblemHandleRemark(), "handled"));
+        logisticsRecordService.saveWithPush(record, "problem handling pushed");
         return true;
     }
 }

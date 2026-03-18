@@ -4,28 +4,28 @@ import cn.hutool.core.io.FileUtil;
 import com.expressstation.common.BaseResponse;
 import com.expressstation.common.ErrorCode;
 import com.expressstation.common.ResultUtils;
-import com.expressstation.constant.FileConstant;
 import com.expressstation.exception.BusinessException;
 import com.expressstation.model.dto.file.UploadFileRequest;
 import com.expressstation.model.entity.User;
 import com.expressstation.model.enums.FileUploadBizEnum;
-
+import com.expressstation.service.UserService;
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Arrays;
 import javax.annotation.Resource;
 import javax.servlet.http.HttpServletRequest;
-
-import com.expressstation.service.UserService;
+import org.apache.commons.lang3.StringUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.RandomStringUtils;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.CrossOrigin;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-/**
- * 文件接口
- *
-
- */
 @RestController
 @RequestMapping("/file")
 @Slf4j
@@ -35,69 +35,55 @@ public class FileController {
     @Resource
     private UserService userService;
 
-
-    /**
-     * 文件上传
-     *
-     * @param multipartFile
-     * @param uploadFileRequest
-     * @param request
-     * @return
-     */
     @PostMapping("/upload")
     public BaseResponse<String> uploadFile(@RequestPart("file") MultipartFile multipartFile,
             UploadFileRequest uploadFileRequest, HttpServletRequest request) {
-        String biz = uploadFileRequest.getBiz();
-        FileUploadBizEnum fileUploadBizEnum = FileUploadBizEnum.getEnumByValue(biz);
-        if (fileUploadBizEnum == null) {
+        if (multipartFile == null || multipartFile.isEmpty()) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "file is empty");
+        }
+        if (uploadFileRequest == null || StringUtils.isBlank(uploadFileRequest.getBiz())) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "upload biz is required");
+        }
+        FileUploadBizEnum bizEnum = FileUploadBizEnum.getEnumByValue(uploadFileRequest.getBiz());
+        if (bizEnum == null) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
-        validFile(multipartFile, fileUploadBizEnum);
+        validFile(multipartFile, bizEnum);
         User loginUser = userService.getLoginUser(request);
-        // 文件目录：根据业务、用户来划分
         String uuid = RandomStringUtils.randomAlphanumeric(8);
-        String filename = uuid + "-" + multipartFile.getOriginalFilename();
-        String filepath = String.format("/%s/%s/%s", fileUploadBizEnum.getValue(), loginUser.getId(), filename);
-        File file = null;
+        String originalFilename = FileUtil.getName(multipartFile.getOriginalFilename());
+        String filename = uuid + "-" + originalFilename;
+        Path uploadRoot = Paths.get(System.getProperty("user.dir"), "uploads", bizEnum.getValue(), String.valueOf(loginUser.getId()));
+        File targetFile;
         try {
-            // 上传文件
-            file = File.createTempFile(filepath, null);
-            multipartFile.transferTo(file);
-            // 返回可访问地址
-            return ResultUtils.success(FileConstant.COS_HOST + filepath);
+            Files.createDirectories(uploadRoot);
+            targetFile = uploadRoot.resolve(filename).toFile();
+            multipartFile.transferTo(targetFile);
+            return ResultUtils.success(targetFile.getAbsolutePath());
         } catch (Exception e) {
-            log.error("file upload error, filepath = " + filepath, e);
-            throw new BusinessException(ErrorCode.SYSTEM_ERROR, "上传失败");
-        } finally {
-            if (file != null) {
-                // 删除临时文件
-                boolean delete = file.delete();
-                if (!delete) {
-                    log.error("file delete error, filepath = {}", filepath);
-                }
-            }
+            log.error("upload file error, targetDir={}", uploadRoot, e);
+            throw new BusinessException(ErrorCode.SYSTEM_ERROR, "upload failed");
         }
     }
 
-    /**
-     * 校验文件
-     *
-     * @param multipartFile
-     * @param fileUploadBizEnum 业务类型
-     */
-    private void validFile(MultipartFile multipartFile, FileUploadBizEnum fileUploadBizEnum) {
-        // 文件大小
+    private void validFile(MultipartFile multipartFile, FileUploadBizEnum bizEnum) {
         long fileSize = multipartFile.getSize();
-        // 文件后缀
         String fileSuffix = FileUtil.getSuffix(multipartFile.getOriginalFilename());
-        final long ONE_M = 1024 * 1024L;
-        if (FileUploadBizEnum.USER_AVATAR.equals(fileUploadBizEnum)) {
-            if (fileSize > ONE_M) {
-                throw new BusinessException(ErrorCode.PARAMS_ERROR, "文件大小不能超过 1M");
+        final long oneM = 1024 * 1024L;
+        if (FileUploadBizEnum.USER_AVATAR.equals(bizEnum)) {
+            if (fileSize > oneM) {
+                throw new BusinessException(ErrorCode.PARAMS_ERROR, "avatar file too large");
             }
             if (!Arrays.asList("jpeg", "jpg", "svg", "png", "webp").contains(fileSuffix)) {
-                throw new BusinessException(ErrorCode.PARAMS_ERROR, "文件类型错误");
+                throw new BusinessException(ErrorCode.PARAMS_ERROR, "avatar file type error");
             }
+            return;
+        }
+        if (fileSize > 5 * oneM) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "proof file too large");
+        }
+        if (!Arrays.asList("jpeg", "jpg", "png", "pdf", "webp").contains(fileSuffix)) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "proof file type error");
         }
     }
 }

@@ -1,9 +1,17 @@
 package com.expressstation.aop;
 
+import com.expressstation.common.BaseResponse;
+import com.expressstation.constant.UserConstant;
+import com.expressstation.model.entity.OperationLog;
+import com.expressstation.model.entity.User;
+import com.expressstation.service.OperationLogService;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.Arrays;
+import java.util.Date;
 import java.util.UUID;
+import javax.annotation.Resource;
 import javax.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.StringUtils;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
@@ -13,43 +21,66 @@ import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-/**
- * 请求响应日志 AOP
- *
-
- **/
 @Aspect
 @Component
 @Slf4j
 public class LogInterceptor {
 
-    /**
-     * 执行拦截
-     */
+    @Resource
+    private OperationLogService operationLogService;
+
+    @Resource
+    private ObjectMapper objectMapper;
+
     @Around("execution(* com.expressstation.controller.*.*(..))")
     public Object doInterceptor(ProceedingJoinPoint point) throws Throwable {
-        // 计时
         StopWatch stopWatch = new StopWatch();
         stopWatch.start();
-        // 获取请求路径
         RequestAttributes requestAttributes = RequestContextHolder.currentRequestAttributes();
-        HttpServletRequest httpServletRequest = ((ServletRequestAttributes) requestAttributes).getRequest();
-        // 生成请求唯一 id
+        HttpServletRequest request = ((ServletRequestAttributes) requestAttributes).getRequest();
         String requestId = UUID.randomUUID().toString();
-        String url = httpServletRequest.getRequestURI();
-        // 获取请求参数
-        Object[] args = point.getArgs();
-        String reqParam = "[" + StringUtils.join(args, ", ") + "]";
-        // 输出请求日志
-        log.info("request start，id: {}, path: {}, ip: {}, params: {}", requestId, url,
-                httpServletRequest.getRemoteHost(), reqParam);
-        // 执行原方法
-        Object result = point.proceed();
-        // 输出响应日志
-        stopWatch.stop();
-        long totalTimeMillis = stopWatch.getTotalTimeMillis();
-        log.info("request end, id: {}, cost: {}ms", requestId, totalTimeMillis);
-        return result;
+        User loginUser = (User) request.getSession().getAttribute(UserConstant.USER_LOGIN_STATE);
+        OperationLog operationLog = new OperationLog();
+        operationLog.setRequestId(requestId);
+        operationLog.setRequestPath(request.getRequestURI());
+        operationLog.setRequestMethod(request.getMethod());
+        operationLog.setRequestIp(request.getRemoteAddr());
+        operationLog.setCreateTime(new Date());
+        if (loginUser != null) {
+            operationLog.setOperatorId(loginUser.getId());
+            operationLog.setOperatorName(loginUser.getUserAccount());
+        }
+        operationLog.setRequestParams(safeSerialize(point.getArgs()));
+        try {
+            Object result = point.proceed();
+            stopWatch.stop();
+            operationLog.setCostMillis(stopWatch.getTotalTimeMillis());
+            operationLog.setSuccess(1);
+            if (result instanceof BaseResponse) {
+                BaseResponse<?> baseResponse = (BaseResponse<?>) result;
+                operationLog.setResponseCode(baseResponse.getCode());
+                operationLog.setResponseMsg(baseResponse.getMessage());
+            }
+            operationLogService.save(operationLog);
+            return result;
+        } catch (Throwable e) {
+            stopWatch.stop();
+            operationLog.setCostMillis(stopWatch.getTotalTimeMillis());
+            operationLog.setSuccess(0);
+            operationLog.setResponseMsg(e.getMessage());
+            operationLogService.save(operationLog);
+            throw e;
+        }
+    }
+
+    private String safeSerialize(Object[] args) {
+        try {
+            Object[] serializableArgs = Arrays.stream(args)
+                    .filter(item -> !(item instanceof HttpServletRequest))
+                    .toArray();
+            return objectMapper.writeValueAsString(serializableArgs);
+        } catch (Exception e) {
+            return "[]";
+        }
     }
 }
-

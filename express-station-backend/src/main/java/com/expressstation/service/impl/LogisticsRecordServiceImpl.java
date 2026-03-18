@@ -2,10 +2,11 @@ package com.expressstation.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.expressstation.mapper.LogisticsRecordMapper;
 import com.expressstation.model.dto.logistics.LogisticsRecordQueryRequest;
 import com.expressstation.model.entity.LogisticsRecord;
 import com.expressstation.service.LogisticsRecordService;
-import com.expressstation.mapper.LogisticsRecordMapper;
+import java.util.Date;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
@@ -19,19 +20,19 @@ public class LogisticsRecordServiceImpl extends ServiceImpl<LogisticsRecordMappe
         if (queryRequest == null) {
             return queryWrapper;
         }
-
-        String trackingNo = queryRequest.getTrackingNo();
-        Integer nodeStatus = queryRequest.getNodeStatus();
-        Long operatorId = queryRequest.getOperatorId();
-
-        // 核心过滤条件
-        queryWrapper.eq(StringUtils.isNotBlank(trackingNo), "trackingNo", trackingNo);
-        queryWrapper.eq(nodeStatus != null, "nodeStatus", nodeStatus);
-        queryWrapper.eq(operatorId != null, "operatorId", operatorId);
-
-        // 物流轨迹默认按时间倒序排列（最新的状态在最上面）
+        queryWrapper.eq(StringUtils.isNotBlank(queryRequest.getTrackingNo()), "trackingNo", queryRequest.getTrackingNo());
+        queryWrapper.eq(queryRequest.getNodeStatus() != null, "nodeStatus", queryRequest.getNodeStatus());
+        queryWrapper.eq(queryRequest.getOperatorId() != null, "operatorId", queryRequest.getOperatorId());
+        queryWrapper.eq(queryRequest.getPushStatus() != null, "pushStatus", queryRequest.getPushStatus());
         queryWrapper.orderByDesc("createTime");
-
         return queryWrapper;
+    }
+
+    @Override
+    public boolean saveWithPush(LogisticsRecord record, String pushContent) {
+        record.setPushStatus(1);
+        record.setPushContent(StringUtils.isNotBlank(pushContent) ? pushContent : record.getDescription());
+        record.setPushTime(new Date());
+        return this.save(record);
     }
 }
