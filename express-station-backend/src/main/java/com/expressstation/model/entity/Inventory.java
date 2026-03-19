@@ -19,6 +19,8 @@ public class Inventory {
     private Integer status;
     private Date inboundTime;
     private Date outboundTime;
+    private String inboundImageUrl;
+    private String outboundImageUrl;
     private Integer reminderStatus;
     private Date reminderTime;
     private Date createTime;

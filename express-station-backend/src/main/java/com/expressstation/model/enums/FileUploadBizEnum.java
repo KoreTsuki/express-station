@@ -9,7 +9,8 @@ public enum FileUploadBizEnum {
 
     USER_AVATAR("user avatar", "user_avatar"),
     WAYBILL_PROOF("waybill proof", "waybill_proof"),
-    TASK_PROOF("task proof", "task_proof");
+    TASK_PROOF("task proof", "task_proof"),
+    INVENTORY_PROOF("inventory proof", "inventory_proof");
 
     private final String text;
     private final String value;

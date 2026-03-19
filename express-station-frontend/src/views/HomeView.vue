@@ -1,89 +1,93 @@
 <template>
   <div id="homeView">
+    <!-- 欢迎头部：所有角色可见 -->
     <div class="welcome-header">
       <h2 style="margin-top: 0">欢迎您，{{ loginUser.realName || loginUser.userAccount }} ！</h2>
       <p style="color: #86909c">今天是 {{ currentDate }}，祝您工作愉快！</p>
     </div>
 
-    <a-row :gutter="20" style="margin-bottom: 20px">
-      <a-col :span="6">
-        <a-card class="data-card" :bordered="false">
-          <a-statistic title="今日新增运单" :value="dashboardData.todayWaybills" show-group-separator animation>
-            <template #suffix><icon-arrow-rise style="color: #f53f3f" /></template>
-          </a-statistic>
-        </a-card>
-      </a-col>
-      <a-col :span="6">
-        <a-card class="data-card" :bordered="false">
-          <a-statistic title="本月累计收件" :value="dashboardData.monthReceived" show-group-separator animation>
-            <template #prefix><icon-inbox style="color: #722ed1" /></template>
-          </a-statistic>
-        </a-card>
-      </a-col>
-      <a-col :span="6">
-        <a-card class="data-card" :bordered="false">
-          <a-statistic title="当前在库件数" :value="dashboardData.inInventory" show-group-separator animation>
-            <template #prefix><icon-storage style="color: #165dff" /></template>
-          </a-statistic>
-        </a-card>
-      </a-col>
-      <a-col :span="6">
-        <a-card class="data-card" :bordered="false">
-          <a-statistic title="今日派送成功" :value="dashboardData.todayDelivered" show-group-separator animation>
-            <template #prefix><icon-check-circle style="color: #00b42a" /></template>
-          </a-statistic>
-        </a-card>
-      </a-col>
-    </a-row>
+    <!-- 数据统计部分：仅 ADMIN 和 COURIER 可见 -->
+    <div v-if="canViewDashboard">
+      <a-row :gutter="20" style="margin-bottom: 20px">
+        <a-col :span="6">
+          <a-card class="data-card" :bordered="false">
+            <a-statistic title="今日新增运单" :value="dashboardData.todayWaybills" show-group-separator animation>
+              <template #suffix><icon-arrow-rise style="color: #f53f3f" /></template>
+            </a-statistic>
+          </a-card>
+        </a-col>
+        <a-col :span="6">
+          <a-card class="data-card" :bordered="false">
+            <a-statistic title="本月累计收件" :value="dashboardData.monthReceived" show-group-separator animation>
+              <template #prefix><icon-inbox style="color: #722ed1" /></template>
+            </a-statistic>
+          </a-card>
+        </a-col>
+        <a-col :span="6">
+          <a-card class="data-card" :bordered="false">
+            <a-statistic title="当前在库件数" :value="dashboardData.inInventory" show-group-separator animation>
+              <template #prefix><icon-storage style="color: #165dff" /></template>
+            </a-statistic>
+          </a-card>
+        </a-col>
+        <a-col :span="6">
+          <a-card class="data-card" :bordered="false">
+            <a-statistic title="今日派送成功" :value="dashboardData.todayDelivered" show-group-separator animation>
+              <template #prefix><icon-check-circle style="color: #00b42a" /></template>
+            </a-statistic>
+          </a-card>
+        </a-col>
+      </a-row>
 
-    <a-row :gutter="20" style="margin-bottom: 20px">
-      <a-col :span="6">
-        <a-card class="data-card" :bordered="false">
-          <a-statistic title="异常问题件数" :value="dashboardData.exceptionCount" show-group-separator animation>
-            <template #prefix><icon-exclamation-circle style="color: #ff7d00" /></template>
-          </a-statistic>
-        </a-card>
-      </a-col>
-      <a-col :span="18">
-        <a-card title="全局运单状态总览" :bordered="false" class="shadow-card">
-          <a-steps type="arrow" :current="6" style="margin-top: 20px">
-            <a-step title="待揽收" :description="`${dashboardData.status0} 件`" />
-            <a-step title="已揽收" :description="`${dashboardData.status1} 件`" />
-            <a-step title="运输中" :description="`${dashboardData.status2} 件`" />
-            <a-step title="网点暂存" :description="`${dashboardData.status3} 件`" />
-            <a-step title="已签收" :description="`${dashboardData.status4} 件`" />
-          </a-steps>
-        </a-card>
-      </a-col>
-    </a-row>
+      <a-row :gutter="20" style="margin-bottom: 20px">
+        <a-col :span="6">
+          <a-card class="data-card" :bordered="false">
+            <a-statistic title="异常问题件数" :value="dashboardData.exceptionCount" show-group-separator animation>
+              <template #prefix><icon-exclamation-circle style="color: #ff7d00" /></template>
+            </a-statistic>
+          </a-card>
+        </a-col>
+        <a-col :span="18">
+          <a-card title="全局运单状态总览" :bordered="false" class="shadow-card">
+            <a-steps type="arrow" :current="6" style="margin-top: 20px">
+              <a-step title="待揽收" :description="`${dashboardData.status0} 件`" />
+              <a-step title="已揽收" :description="`${dashboardData.status1} 件`" />
+              <a-step title="运输中" :description="`${dashboardData.status2} 件`" />
+              <a-step title="网点暂存" :description="`${dashboardData.status3} 件`" />
+              <a-step title="已签收" :description="`${dashboardData.status4} 件`" />
+            </a-steps>
+          </a-card>
+        </a-col>
+      </a-row>
 
-    <a-row :gutter="20" style="margin-bottom: 20px">
-      <a-col :span="8">
-        <a-card title="快捷操作" :bordered="false" class="shadow-card">
-          <a-space direction="vertical" fill style="margin-top: 5px; width: 100%">
-            <a-button type="primary" long @click="router.push('/waybill/add')">
-              <template #icon><icon-plus /></template> 新建运单
-            </a-button>
-            <a-button type="outline" long @click="router.push('/inventory/manage')">
-              <template #icon><icon-scan /></template> 快件入库/出库
-            </a-button>
-            <a-button type="secondary" status="warning" long @click="router.push('/waybill/manage')">
-              <template #icon><icon-send /></template> 运单管理
-            </a-button>
-          </a-space>
-        </a-card>
-      </a-col>
-      <a-col :span="8">
-        <a-card title="运单状态分布" :bordered="false" class="shadow-card">
-          <div ref="pieChartRef" style="height: 300px; width: 100%"></div>
-        </a-card>
-      </a-col>
-      <a-col :span="8">
-        <a-card title="快递员派件榜 (Top 5)" :bordered="false" class="shadow-card">
-          <div ref="barChartRef" style="height: 300px; width: 100%"></div>
-        </a-card>
-      </a-col>
-    </a-row>
+      <a-row :gutter="20" style="margin-bottom: 20px">
+        <a-col :span="8">
+          <a-card title="快捷操作" :bordered="false" class="shadow-card">
+            <a-space direction="vertical" fill style="margin-top: 5px; width: 100%">
+              <a-button type="primary" long @click="router.push('/waybill/add')">
+                <template #icon><icon-plus /></template> 新建运单
+              </a-button>
+              <a-button type="outline" long @click="router.push('/inventory/manage')">
+                <template #icon><icon-scan /></template> 快件入库/出库
+              </a-button>
+              <a-button type="secondary" status="warning" long @click="router.push('/waybill/manage')">
+                <template #icon><icon-send /></template> 运单管理
+              </a-button>
+            </a-space>
+          </a-card>
+        </a-col>
+        <a-col :span="8">
+          <a-card title="运单状态分布" :bordered="false" class="shadow-card">
+            <div ref="pieChartRef" style="height: 300px; width: 100%"></div>
+          </a-card>
+        </a-col>
+        <a-col :span="8">
+          <a-card title="快递员派件榜 (Top 5)" :bordered="false" class="shadow-card">
+            <div ref="barChartRef" style="height: 300px; width: 100%"></div>
+          </a-card>
+        </a-col>
+      </a-row>
+    </div>
   </div>
 </template>
 
@@ -100,13 +104,18 @@ import {
   IconPlus,
   IconScan,
   IconSend,
-  IconInbox,
 } from "@arco-design/web-vue/es/icon";
 import API from "@/api";
+import ACCESS_ENUM from "@/access/accessEnum";
 
 const store = useStore();
 const router = useRouter();
 const loginUser = computed(() => store.state.user.loginUser);
+
+const canViewDashboard = computed(() => {
+  const role = loginUser.value?.roleType;
+  return role === ACCESS_ENUM.ADMIN || role === ACCESS_ENUM.COURIER;
+});
 
 const currentDate = new Date().toLocaleDateString("zh-CN", {
   year: "numeric",
@@ -133,6 +142,9 @@ const dashboardData = ref({
 });
 
 const loadDashboardData = async () => {
+
+  if (!canViewDashboard.value) return;
+
   try {
     const data: any = await API.getDashboardData();
     dashboardData.value = {
@@ -217,7 +229,11 @@ const initCharts = () => {
 };
 
 onMounted(() => {
-  loadDashboardData();
+
+  if (canViewDashboard.value) {
+    loadDashboardData();
+  }
+
   window.addEventListener("resize", () => {
     if (pieChartRef.value) echarts.getInstanceByDom(pieChartRef.value)?.resize();
     if (barChartRef.value) echarts.getInstanceByDom(barChartRef.value)?.resize();
@@ -226,6 +242,7 @@ onMounted(() => {
 </script>
 
 <style scoped>
+/* 样式保持不变 */
 #homeView {
   padding: 10px;
 }

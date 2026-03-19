@@ -112,6 +112,8 @@ create table if not exists inventory
     status             tinyint      default 1                 not null comment '1-in stock 2-outbound 3-overdue',
     inboundTime        datetime     default CURRENT_TIMESTAMP null comment 'inbound time',
     outboundTime       datetime                               null comment 'outbound time',
+    inboundImageUrl    varchar(1024)                          null comment 'inbound image url',
+    outboundImageUrl   varchar(1024)                          null comment 'outbound image url',
     reminderStatus     tinyint      default 0                 not null comment '0-no reminder 1-reminded',
     reminderTime       datetime                               null comment 'reminder time',
     createTime         datetime     default CURRENT_TIMESTAMP not null comment 'create time',

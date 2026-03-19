@@ -13,4 +13,5 @@ public interface TaskService extends IService<Task> {
     boolean completeTask(TaskCompleteRequest taskCompleteRequest, HttpServletRequest request);
     Long autoAssignDeliveryTask(Waybill waybill, Long operatorId);
     boolean handleProblem(TaskProblemHandleRequest handleRequest, HttpServletRequest request);
+    boolean markTimeoutReminded(Long taskId, HttpServletRequest request);
 }

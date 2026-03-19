@@ -13,7 +13,7 @@ export const routes: Array<RouteRecordRaw> = [
     path: "/",
     name: "首页",
     component: HomeView,
-    meta: { access: ACCESS_ENUM.COURIER },
+    meta: { access: ACCESS_ENUM.CUSTOMER },
   },
   {
     path: "/waybill/add",

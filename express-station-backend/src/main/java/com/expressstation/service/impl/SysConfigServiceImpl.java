@@ -22,6 +22,16 @@ public class SysConfigServiceImpl extends ServiceImpl<SysConfigMapper, SysConfig
     }
 
     @Override
+    public double getDoubleConfig(String key, double defaultValue) {
+        String value = getStringConfig(key, String.valueOf(defaultValue));
+        try {
+            return Double.parseDouble(value);
+        } catch (Exception e) {
+            return defaultValue;
+        }
+    }
+
+    @Override
     public String getStringConfig(String key, String defaultValue) {
         SysConfig config = this.getOne(new QueryWrapper<SysConfig>().eq("configKey", key));
         if (config == null || StringUtils.isBlank(config.getConfigValue())) {

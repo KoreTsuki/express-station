@@ -20,16 +20,45 @@
           <a-table-column title="运单号" data-index="trackingNo" />
           <a-table-column title="收件人" data-index="receiverName" />
           <a-table-column title="收件电话" data-index="receiverPhone" />
+          <a-table-column title="运费">
+            <template #cell="{ record }">￥{{ formatAmount(record.freightFee) }}</template>
+          </a-table-column>
           <a-table-column title="状态">
             <template #cell="{ record }">
               <a-tag :color="statusColor(record.status)">{{ statusText(record.status) }}</a-tag>
             </template>
           </a-table-column>
           <a-table-column title="揽件凭证">
-            <template #cell="{ record }">{{ record.pickupProofUrl || '--' }}</template>
+            <template #cell="{ record }">
+              <a-image
+                v-if="isImageUrl(record.pickupProofUrl)"
+                :src="resolveFileUrl(record.pickupProofUrl)"
+                width="56"
+                height="56"
+                fit="cover"
+                preview
+              />
+              <a-link v-else-if="record.pickupProofUrl" :href="resolveFileUrl(record.pickupProofUrl)" target="_blank">
+                查看文件
+              </a-link>
+              <span v-else>--</span>
+            </template>
           </a-table-column>
           <a-table-column title="签收凭证">
-            <template #cell="{ record }">{{ record.deliveryProofUrl || '--' }}</template>
+            <template #cell="{ record }">
+              <a-image
+                v-if="isImageUrl(record.deliveryProofUrl)"
+                :src="resolveFileUrl(record.deliveryProofUrl)"
+                width="56"
+                height="56"
+                fit="cover"
+                preview
+              />
+              <a-link v-else-if="record.deliveryProofUrl" :href="resolveFileUrl(record.deliveryProofUrl)" target="_blank">
+                查看文件
+              </a-link>
+              <span v-else>--</span>
+            </template>
           </a-table-column>
           <a-table-column title="操作" :width="260">
             <template #cell="{ record }">
@@ -115,6 +144,7 @@ import { useStore } from "vuex";
 import { Message } from "@arco-design/web-vue";
 import ACCESS_ENUM from "@/access/accessEnum";
 import API from "@/api";
+import { isImageUrl, resolveFileUrl } from "@/utils/file";
 
 const store = useStore();
 const isAdmin = computed(() => store.state.user.loginUser?.roleType === ACCESS_ENUM.ADMIN);
@@ -146,6 +176,10 @@ const editLogisticsForm = reactive<any>({ id: undefined, nodeStatus: 0, descript
 
 const statusText = (status: number) => statusOptions.find((item) => item.value === status)?.label || "未知";
 const statusColor = (status: number) => ["orange", "gold", "arcoblue", "cyan", "purple", "green", "red"][status] || "gray";
+const formatAmount = (value?: number | string) => {
+  const amount = Number(value ?? 0);
+  return Number.isFinite(amount) ? amount.toFixed(2) : "0.00";
+};
 
 const loadData = async () => {
   loading.value = true;

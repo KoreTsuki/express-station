@@ -12,10 +12,15 @@ request.interceptors.response.use(
     if (code === 0) {
       return data;
     }
+    if (!res.config?.headers?.["X-Silent-Error"]) {
+      Message.error(message || "Error");
+    }
     return Promise.reject(new Error(message || "Error"));
   },
   (err: any) => {
-    Message.error(err.message || "Request failed");
+    if (!err?.config?.headers?.["X-Silent-Error"]) {
+      Message.error(err.message || "Request failed");
+    }
     return Promise.reject(err);
   }
 );
@@ -33,7 +38,10 @@ export default {
   userRegister: (data: any) => request.post("/user/register", data),
   userLogin: (data: any) => request.post("/user/login", data),
   userLogout: () => request.post("/user/logout"),
-  getLoginUser: () => request.get("/user/get/login"),
+  getLoginUser: (silent = false) =>
+    request.get("/user/get/login", {
+      headers: silent ? { "X-Silent-Error": "1" } : undefined,
+    }),
   updateMyUser: (data: any) => request.post("/user/update/my", data),
   addUser: (data: any) => request.post("/user/add", data),
   deleteUser: (data: any) => request.post("/user/delete", data),
@@ -55,6 +63,7 @@ export default {
   assignTask: (data: any) => request.post("/task/assign", data),
   completeTask: (data: any) => request.post("/task/complete", data),
   handleTaskProblem: (data: any) => request.post("/task/problem/handle", data),
+  markTaskTimeoutReminded: (data: any) => request.post("/task/timeout/remind", data),
   listTaskByPage: (data: any) => request.post("/task/list/page", data),
 
   getLogisticsTimeline: (trackingNo: string) => request.get("/logistics/track", { params: { trackingNo } }),

@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.expressstation.annotation.AuthCheck;
 import com.expressstation.common.BaseResponse;
+import com.expressstation.common.DeleteRequest;
 import com.expressstation.common.ErrorCode;
 import com.expressstation.common.ResultUtils;
 import com.expressstation.exception.BusinessException;
@@ -60,6 +61,15 @@ public class TaskController {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
         return ResultUtils.success(taskService.handleProblem(handleRequest, request));
+    }
+
+    @PostMapping("/timeout/remind")
+    @AuthCheck(mustRole = "COURIER")
+    public BaseResponse<Boolean> markTimeoutReminded(@RequestBody DeleteRequest deleteRequest, HttpServletRequest request) {
+        if (deleteRequest == null || deleteRequest.getId() == null) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR);
+        }
+        return ResultUtils.success(taskService.markTimeoutReminded(deleteRequest.getId(), request));
     }
 
     @PostMapping("/list/page")

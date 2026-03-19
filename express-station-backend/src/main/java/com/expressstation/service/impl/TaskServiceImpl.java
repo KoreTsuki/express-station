@@ -24,7 +24,6 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
 import javax.annotation.Resource;
 import javax.servlet.http.HttpServletRequest;
 import org.apache.commons.lang3.StringUtils;
@@ -97,8 +96,9 @@ public class TaskServiceImpl extends ServiceImpl<TaskMapper, Task> implements Ta
         task.setAutoAssigned(taskAddRequest.getAutoAssigned() == null ? 0 : taskAddRequest.getAutoAssigned());
 
         if (task.getTaskType() == 2) {
-            int timeoutHours = sysConfigService.getIntConfig("DISPATCH_TIMEOUT_HOURS", 4);
-            task.setExpectCompleteTime(new Date(System.currentTimeMillis() + TimeUnit.HOURS.toMillis(timeoutHours)));
+            double timeoutHours = sysConfigService.getDoubleConfig("DISPATCH_TIMEOUT_HOURS", 4D);
+            long timeoutMillis = Math.max(1L, Math.round(timeoutHours * 60D * 60D * 1000D));
+            task.setExpectCompleteTime(new Date(System.currentTimeMillis() + timeoutMillis));
             waybill.setStatus(4);
             waybill.setAssignedCourierId(task.getCourierId());
             waybillService.updateById(waybill);
@@ -226,5 +226,23 @@ public class TaskServiceImpl extends ServiceImpl<TaskMapper, Task> implements Ta
 
         logisticsRecordService.saveWithPush(record, "问题件处理结果已推送");
         return true;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public boolean markTimeoutReminded(Long taskId, HttpServletRequest request) {
+        User loginUser = userService.getLoginUser(request);
+        Task task = this.getById(taskId);
+        if (task == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "未找到对应任务");
+        }
+        if (!task.getCourierId().equals(loginUser.getId()) && !userService.isAdmin(loginUser)) {
+            throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "暂无权限执行此操作");
+        }
+        Task updateTask = new Task();
+        updateTask.setId(taskId);
+        updateTask.setTimeoutReminded(1);
+        updateTask.setTimeoutRemindTime(new Date());
+        return this.updateById(updateTask);
     }
 }

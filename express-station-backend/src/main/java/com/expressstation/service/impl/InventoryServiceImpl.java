@@ -59,6 +59,7 @@ public class InventoryServiceImpl extends ServiceImpl<InventoryMapper, Inventory
         inventory.setShelfCode(addRequest.getShelfCode());
         inventory.setStatus(1);
         inventory.setInboundTime(new Date());
+        inventory.setInboundImageUrl(addRequest.getInboundImageUrl());
         inventory.setReminderStatus(0);
         this.save(inventory);
         waybill.setStatus(3);
@@ -87,6 +88,7 @@ public class InventoryServiceImpl extends ServiceImpl<InventoryMapper, Inventory
         }
         inventory.setStatus(2);
         inventory.setOutboundTime(new Date());
+        inventory.setOutboundImageUrl(outRequest.getOutboundImageUrl());
         this.updateById(inventory);
 
         LogisticsRecord record = new LogisticsRecord();

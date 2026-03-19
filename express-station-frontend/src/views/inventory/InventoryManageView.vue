@@ -43,12 +43,42 @@
               <a-form :model="inboundForm" layout="vertical">
                 <a-form-item label="快递单号"><a-input v-model="inboundForm.trackingNo" /></a-form-item>
                 <a-form-item label="货架编号"><a-input v-model="inboundForm.shelfCode" /></a-form-item>
+                <a-form-item label="入库照片">
+                  <div class="upload-row">
+                    <input type="file" @change="handleInboundFileSelect" />
+                    <a-button :loading="inboundUploadLoading" @click="uploadInboundImage">上传图片</a-button>
+                  </div>
+                  <a-image
+                    v-if="isImageUrl(inboundForm.inboundImageUrl)"
+                    class="inventory-proof"
+                    :src="resolveFileUrl(inboundForm.inboundImageUrl)"
+                    width="88"
+                    height="88"
+                    fit="cover"
+                    preview
+                  />
+                </a-form-item>
                 <a-button type="primary" long :loading="loading" @click="handleInbound">确认入库</a-button>
               </a-form>
             </a-tab-pane>
             <a-tab-pane key="out" title="出库">
               <a-form :model="outboundForm" layout="vertical">
                 <a-form-item label="快递单号"><a-input v-model="outboundForm.trackingNo" /></a-form-item>
+                <a-form-item label="出库照片">
+                  <div class="upload-row">
+                    <input type="file" @change="handleOutboundFileSelect" />
+                    <a-button :loading="outboundUploadLoading" @click="uploadOutboundImage">上传图片</a-button>
+                  </div>
+                  <a-image
+                    v-if="isImageUrl(outboundForm.outboundImageUrl)"
+                    class="inventory-proof"
+                    :src="resolveFileUrl(outboundForm.outboundImageUrl)"
+                    width="88"
+                    height="88"
+                    fit="cover"
+                    preview
+                  />
+                </a-form-item>
                 <a-button type="primary" status="success" long :loading="loading" @click="handleOutbound">确认出库</a-button>
               </a-form>
             </a-tab-pane>
@@ -83,6 +113,38 @@
                 </template>
               </a-table-column>
               <a-table-column title="入库时间" data-index="inboundTime" />
+              <a-table-column title="入库照片">
+                <template #cell="{ record }">
+                  <a-image
+                    v-if="isImageUrl(record.inboundImageUrl)"
+                    :src="resolveFileUrl(record.inboundImageUrl)"
+                    width="56"
+                    height="56"
+                    fit="cover"
+                    preview
+                  />
+                  <a-link v-else-if="record.inboundImageUrl" :href="resolveFileUrl(record.inboundImageUrl)" target="_blank">
+                    查看文件
+                  </a-link>
+                  <span v-else>--</span>
+                </template>
+              </a-table-column>
+              <a-table-column title="出库照片">
+                <template #cell="{ record }">
+                  <a-image
+                    v-if="isImageUrl(record.outboundImageUrl)"
+                    :src="resolveFileUrl(record.outboundImageUrl)"
+                    width="56"
+                    height="56"
+                    fit="cover"
+                    preview
+                  />
+                  <a-link v-else-if="record.outboundImageUrl" :href="resolveFileUrl(record.outboundImageUrl)" target="_blank">
+                    查看文件
+                  </a-link>
+                  <span v-else>--</span>
+                </template>
+              </a-table-column>
               <a-table-column title="催办时间" data-index="reminderTime">
                 <template #cell="{ record }">{{ record.reminderTime || '--' }}</template>
               </a-table-column>
@@ -98,6 +160,7 @@
 import { onMounted, reactive, ref } from "vue";
 import { Message } from "@arco-design/web-vue";
 import API from "@/api";
+import { isImageUrl, resolveFileUrl } from "@/utils/file";
 
 const loading = ref(false);
 const tableLoading = ref(false);
@@ -105,9 +168,13 @@ const dataList = ref<any[]>([]);
 const inStockCount = ref(0);
 const overdueCount = ref(0);
 const overdueMode = ref(false);
+const inboundUploadLoading = ref(false);
+const outboundUploadLoading = ref(false);
+const inboundFile = ref<File | null>(null);
+const outboundFile = ref<File | null>(null);
 
-const inboundForm = reactive({ trackingNo: "", shelfCode: "" });
-const outboundForm = reactive({ trackingNo: "" });
+const inboundForm = reactive({ trackingNo: "", shelfCode: "", inboundImageUrl: "" });
+const outboundForm = reactive({ trackingNo: "", outboundImageUrl: "" });
 const searchParams = reactive({ trackingNo: "", status: undefined as number | undefined, current: 1, pageSize: 10 });
 const pagination = reactive({ total: 0, current: 1, pageSize: 10, showTotal: true });
 
@@ -157,11 +224,51 @@ const onPageChange = (current: number) => {
   }
 };
 
+const handleInboundFileSelect = (event: Event) => {
+  const target = event.target as HTMLInputElement;
+  inboundFile.value = target.files?.[0] || null;
+};
+
+const handleOutboundFileSelect = (event: Event) => {
+  const target = event.target as HTMLInputElement;
+  outboundFile.value = target.files?.[0] || null;
+};
+
+const uploadInboundImage = async () => {
+  if (!inboundFile.value) {
+    Message.warning("请先选择入库照片");
+    return;
+  }
+  inboundUploadLoading.value = true;
+  try {
+    inboundForm.inboundImageUrl = await API.uploadFile(inboundFile.value, "inventory_proof");
+    Message.success("入库照片上传成功");
+  } finally {
+    inboundUploadLoading.value = false;
+  }
+};
+
+const uploadOutboundImage = async () => {
+  if (!outboundFile.value) {
+    Message.warning("请先选择出库照片");
+    return;
+  }
+  outboundUploadLoading.value = true;
+  try {
+    outboundForm.outboundImageUrl = await API.uploadFile(outboundFile.value, "inventory_proof");
+    Message.success("出库照片上传成功");
+  } finally {
+    outboundUploadLoading.value = false;
+  }
+};
+
 const handleInbound = async () => {
   await API.inbound(inboundForm);
   Message.success("入库成功");
   inboundForm.trackingNo = "";
   inboundForm.shelfCode = "";
+  inboundForm.inboundImageUrl = "";
+  inboundFile.value = null;
   loadStats();
   loadData();
 };
@@ -170,6 +277,8 @@ const handleOutbound = async () => {
   await API.outbound(outboundForm);
   Message.success("出库成功");
   outboundForm.trackingNo = "";
+  outboundForm.outboundImageUrl = "";
+  outboundFile.value = null;
   loadStats();
   loadData();
 };
@@ -190,5 +299,15 @@ onMounted(async () => {
 <style scoped>
 #inventoryManageView {
   padding: 24px;
+}
+
+.upload-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.inventory-proof {
+  margin-top: 12px;
 }
 </style>

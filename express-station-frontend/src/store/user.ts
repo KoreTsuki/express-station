@@ -13,9 +13,9 @@ export default {
     loginUser: guestUser,
   }),
   actions: {
-    async getLoginUser({ commit }) {
+    async getLoginUser({ commit }, silent = false) {
       try {
-        const res: any = await API.getLoginUser();
+        const res: any = await API.getLoginUser(silent);
         commit("updateUser", res?.id ? res : guestUser);
       } catch (e) {
         commit("updateUser", guestUser);
